@@ -109,6 +109,9 @@ def parse_args():
     parse.add_argument(
         "--resultdir", type=str, default="", dest="resultdir", help="dir to save result"
     )
+    parse.add_argument(
+        "--seed", type=int, default=0, dest="seed", help="random seed (revision M01)"
+    )
     args = parse.parse_args()
     return args
 
@@ -152,6 +155,10 @@ def evaluate(args):
     opt = copy.deepcopy(cfg)
     opt = merge_dict_and_yaml(args.__dict__, opt)
     print_easy_dict(opt)
+
+    from lib.utils.reproducibility import set_seed
+
+    set_seed(opt.seed)
 
     opt.serial_batches = True
 

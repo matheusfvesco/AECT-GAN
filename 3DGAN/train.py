@@ -12,8 +12,17 @@ import copy
 import torch
 import time
 import os
+import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from lib.utils.reproducibility import (
+    set_seed,
+    seed_worker,
+    make_generator,
+    write_run_metadata,
+)
 
 
 def parse_args():
@@ -99,6 +108,19 @@ def parse_args():
         dest="verbose",
         help="if specified, print more debugging information",
     )
+    parse.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        dest="seed",
+        help="random seed for python/numpy/torch and the DataLoader (revision M01)",
+    )
+    parse.add_argument(
+        "--deterministic",
+        action="store_true",
+        dest="deterministic",
+        help="also request deterministic cuDNN/torch kernels (slower)",
+    )
     args = parse.parse_args()
     return args
 
@@ -131,6 +153,10 @@ if __name__ == "__main__":
     opt = merge_dict_and_yaml(args.__dict__, opt)
     print_easy_dict(opt)
 
+    # seed every RNG before datasets/models are built
+    set_seed(opt.seed, opt.deterministic)
+    print("Seed = {} (deterministic={})".format(opt.seed, opt.deterministic))
+
     # add data_augmentation
     datasetClass, augmentationClass, dataTestClass, collateClass = get_dataset(
         opt.dataset_class
@@ -151,6 +177,7 @@ if __name__ == "__main__":
             shuffle=False,
             num_workers=int(6),
             collate_fn=collateClass,
+            worker_init_fn=seed_worker,
         )
         valid_dataset_size = len(valid_dataloader)
         print("#validation images = %d" % valid_dataset_size)
@@ -168,6 +195,8 @@ if __name__ == "__main__":
         num_workers=int(4),
         pin_memory=True,
         collate_fn=collateClass,
+        worker_init_fn=seed_worker,
+        generator=make_generator(opt.seed),
     )
 
     dataset_size = len(dataloader)
@@ -183,6 +212,13 @@ if __name__ == "__main__":
     # gan_model.netD.load_state_dict(torch.load('/root/autodl-nas/CTGan_AFFfuse/restult/CTGan_AFFfuse_2/d2_multiview2500/checkpoint/80/80_net_D.pth'))
     # gan_model.netG.load_state_dict(torch.load('/root/autodl-nas/CTGan_AFFfuse/restult/CTGan_AFFfuse_2/d2_multiview2500/checkpoint/80/80_net_G.pth'))
     total_steps, epoch_count = gan_model.setup(opt)
+    # config, seed, git commit and library versions of this run
+    metadata_path = write_run_metadata(
+        gan_model.save_root,
+        opt,
+        extra={"seed": opt.seed, "deterministic": opt.deterministic},
+    )
+    print("Run metadata saved to {}".format(metadata_path))
     # total_steps, epoch_count = gan_model.load_networks(60,'/root/autodl-nas/CTGan_AFFfuse/restult/CTGan_AFFfuse_4/d2_multiview2500/checkpoint')
     # set to train
     # gan_model.train()
@@ -389,12 +425,13 @@ if __name__ == "__main__":
         #
         #     gan_model.train()
     end_time = time.time()
-    print("训练100epoch所花费的时间是：%.5f h" % (end_time - start_time) / 3600)
+    print("Training time: %.5f h" % ((end_time - start_time) / 3600))
+    # save the loss curves next to the checkpoints (the old code used a fixed
+    # /root/autodl-tmp path and crashed on the time print above)
     plt.plot(range(1, len(D_loss) + 1), D_loss, label="D_loss")
     plt.plot(range(1, len(D_loss) + 1), G_loss, label="G_loss")
     plt.xlabel("epoch")
     plt.legend()
-    plt.show()
-    plt.savefig("/root/autodl-tmp/sobel_3dsslmse_lpips001_Glipips001/lossplt.png")
-    np.savetxt("/root/autodl-tmp/sobel_3dsslmse_lpips001_Glipips001/D_Loss.txt", D_loss)
-    np.savetxt("/root/autodl-tmp/sobel_3dsslmse_lpips001_Glipips001/G_Loss.txt", G_loss)
+    plt.savefig(os.path.join(gan_model.save_root, "lossplt.png"))
+    np.savetxt(os.path.join(gan_model.save_root, "D_Loss.txt"), D_loss)
+    np.savetxt(os.path.join(gan_model.save_root, "G_Loss.txt"), G_loss)
