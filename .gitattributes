@@ -1,0 +1,2 @@
+# split lists are hashed into run.json: keep LF on every OS
+3DGAN/data/**/*.txt text eol=lf

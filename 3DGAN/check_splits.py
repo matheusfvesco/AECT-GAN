@@ -61,9 +61,9 @@ def check(folder, c_train, label):
     for kind in ("synthetic", "real", "mixed"):
         inter = P[kind + "_train"] & P[kind + "_test"]
         ok &= not inter
-        print("  {} train ∩ test: {}".format(kind, len(inter) or "0 (ok)"))
+        print("  {} train and test: {}".format(kind, len(inter) or "0 (ok)"))
     for side in ("train", "test"):
-        print("  real_{0} ⊂ synthetic_{0}: {1}".format(side, P["real_" + side] <= P["synthetic_" + side]))
+        print("  real_{0} subset of synthetic_{0}: {1}".format(side, P["real_" + side] <= P["synthetic_" + side]))
     print("  mixed == synthetic lists: {}".format(
         s["mixed_train"] == s["synthetic_train"] and s["mixed_test"] == s["synthetic_test"]))
     for n in ("real_test", "synthetic_test"):
