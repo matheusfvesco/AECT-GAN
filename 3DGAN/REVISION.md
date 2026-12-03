@@ -3,22 +3,51 @@
 Code added for the first-round revision. Nothing here changes the network,
 the losses or the data pipeline.
 
-## M01: seeds and run metadata
+## M01: seeds, run metadata, splits and checkpoint protocol
+
+Decisions (Asana, Matheus, 2026-12-03):
+
+* M01.2: epoch 90 was used because it is the epoch of the X2CT-GAN and AECT-GAN
+  papers; validation was too slow to run on other epochs. No test result was
+  used to choose it.
+* M01.3: option A, a fixed epoch chosen before training, the same for every
+  model and seed. No checkpoint selection, no validation split.
+* M01.4: Matheus rebuilt the splits so that no test patient is in Model C's
+  training list. They are in `data/splits_rev1/` (the manuscript splits stay in
+  `data/` for traceability). `python check_splits.py --new data/splits_rev1
+  --old data` checks them:
+  * no patient in train and test of the same split; real ⊂ synthetic; mixed lists
+    identical to synthetic; same 2,228 cases overall as before;
+  * real test: 16 LIDC patients (was 18), none in Model C training (was 17);
+  * synthetic test: 28 LIDC patients (was 94), none in Model C training (was 89);
+  * 17 of the 20 real-test patients and 89 of the 222 synthetic-test cases changed,
+    so all test results must be recomputed on the new lists.
+
+Code:
 
 * `train.py --seed N [--deterministic]` seeds python `random`, numpy and torch,
-  seeds every DataLoader worker and the shuffling generator, and writes
-  `run_metadata.json` (merged config, seed, git commit, library versions, GPU)
-  next to the checkpoints.
+  seeds every DataLoader worker and the shuffling generator; `--deterministic`
+  sets `cudnn.deterministic=True`, `cudnn.benchmark=False` and deterministic torch
+  ops.
+* `run.json` next to the checkpoints: seed, git commit/branch/dirty, full command,
+  YAML path + MD5 + text, merged config, MD5 and size of the split lists, library
+  versions and GPU. At the end of training it gets the MD5 of every saved
+  `*_net_G.pth`/`*_net_D.pth`, the per-epoch losses and the training time.
+* `train.py` refuses a `--valid_datasetfile` whose name contains "test".
 * `test.py --seed N` seeds the evaluation run.
-* `run_revision_train.sh`: 3 seeds for E and M, 1 for C (7 runs). The training
-  command for M is inferred from `run_all_test.sh` and must be confirmed.
-* Fixed the end of `train.py`, which crashed on the training-time print and wrote
-  the loss plot to a hard-coded `/root/autodl-tmp/...` folder. The plot and loss
-  curves now go to the run folder. Checkpoints were already saved before that
-  point, so earlier runs are not affected.
-* Note for Reviewer 2 (5b): `train.py` builds a loader from `--valid_datasetfile`
+* Fixed the end of `train.py`, which crashed on the training-time print
+  (TypeError) and wrote the loss plot to a hard-coded `/root/autodl-tmp/...`
+  folder. The plot and loss curves now go to the run folder.
+* `check_determinism.sh` (M01.5 acceptance): trains 1 epoch on a few cases twice
+  with the same seed and compares the losses in the two `run.json`.
+* `run_revision_train.sh` (M01.6): E and M × seeds 1 2 3, tags `E_seed1`,
+  `M_seed1`, ..., one log per run in `logs/revision/`, and a `protocol.txt` with
+  the fixed final epoch, seeds and split MD5s written before training. Model C is
+  not retrained by default (published AECT-GAN weight; set `SEEDS_C`). Only
+  `ROOT_E`/`ROOT_M` (datasets from D14) are missing.
+* Note for Reviewer 2 (5b): `train.py` built a loader from `--valid_datasetfile`
   (the test list) but the validation loop is commented out, so the test set was
-  never used during training. All models were tested at the fixed epoch 90.
+  never used during training.
 
 ## D08: metrics (`lib/utils/metrics_revision.py`)
 

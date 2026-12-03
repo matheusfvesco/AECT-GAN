@@ -22,6 +22,7 @@ from lib.utils.reproducibility import (
     seed_worker,
     make_generator,
     write_run_metadata,
+    finalize_run_metadata,
 )
 
 
@@ -152,6 +153,14 @@ if __name__ == "__main__":
     opt = copy.deepcopy(cfg)
     opt = merge_dict_and_yaml(args.__dict__, opt)
     print_easy_dict(opt)
+
+    # Revision protocol (Asana M01.3, option A): the checkpoint is a fixed epoch
+    # chosen before training, so the test set must never be used as validation.
+    if opt.valid_datasetfile and "test" in os.path.basename(opt.valid_datasetfile).lower():
+        raise ValueError(
+            "--valid_datasetfile points to a test list ({}). Use a separate "
+            "validation split or leave it empty.".format(opt.valid_datasetfile)
+        )
 
     # seed every RNG before datasets/models are built
     set_seed(opt.seed, opt.deterministic)
@@ -426,6 +435,17 @@ if __name__ == "__main__":
         #     gan_model.train()
     end_time = time.time()
     print("Training time: %.5f h" % ((end_time - start_time) / 3600))
+    # checkpoint MD5s, per-epoch losses and end time go into run.json
+    finalize_run_metadata(
+        metadata_path,
+        gan_model.save_dir,
+        extra={
+            "training_hours": (end_time - start_time) / 3600,
+            "D_loss_per_epoch": [float(x) for x in D_loss],
+            "G_loss_per_epoch": [float(x) for x in G_loss],
+        },
+    )
+    print("Run metadata updated: {}".format(metadata_path))
     # save the loss curves next to the checkpoints (the old code used a fixed
     # /root/autodl-tmp path and crashed on the time print above)
     plt.plot(range(1, len(D_loss) + 1), D_loss, label="D_loss")

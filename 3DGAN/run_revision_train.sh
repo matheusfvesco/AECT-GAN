@@ -1,33 +1,82 @@
 #!/usr/bin/env bash
-# Revision (Reviewer 2, point 2): retrain C, E and M with several seeds.
-# Plan: 3 seeds for E and M, 1 for C (7 runs). Override any variable from the
-# environment, e.g.  SEEDS_EM="0 1 2" GPU=0 bash run_revision_train.sh
+# M02 trainings for the revision (Asana M01.6; Reviewer 2, point 2).
 #
-# TODO(confirm with Matheus): dataroot/datasetfile of model M. The values below
-# come from run_all_test.sh (the "mixed" test) because run_all_train.sh has no
-# training command for M.
+#   E and M: one run per seed (default seeds 1 2 3), tags E_seed1, M_seed1, ...
+#   C: not retrained by default. With the revision splits (data/splits_rev1) no
+#      test patient is in Model C's training list (data/train.txt), so C stays the
+#      published AECT-GAN weight. Set SEEDS_C="1" to retrain it anyway.
+#
+# Checkpoint protocol (M01.3, option A): no checkpoint selection. Every 10th
+# epoch is saved (YAML save_epoch_freq), and only FINAL_EPOCH is tested, the same
+# for every model and seed, fixed here before training. The test lists are never
+# passed to train.py (train.py refuses a --valid_datasetfile named *test*).
+#
+# Only thing left before running: point ROOT_E / ROOT_M (and ROOT_C) to the
+# datasets regenerated in D14.
+#
+# Usage:
+#   ROOT_E=./data/<E from D14> ROOT_M=./data/<M from D14> GPU=0 bash run_revision_train.sh
+#   DRY_RUN=1 bash run_revision_train.sh        # only print the commands
 set -euo pipefail
+cd "$(dirname "$0")"
 
 GPU=${GPU:-0}
-SEEDS_EM=${SEEDS_EM:-"0 1 2"}
-SEEDS_C=${SEEDS_C:-"0"}
+SEEDS_EM=${SEEDS_EM:-"1 2 3"}
+SEEDS_C=${SEEDS_C:-""}
+FINAL_EPOCH=${FINAL_EPOCH:-90}           # M01.3: fixed a priori (confirm 90 vs 100)
+DETERMINISTIC=${DETERMINISTIC:-1}       # cudnn.deterministic + deterministic torch ops
+DRY_RUN=${DRY_RUN:-0}
+SPLITS=${SPLITS:-./data/splits_rev1}
 YML=${YML:-./experiment/multiview2500/d2_multiview2500.yml}
-COMMON="--ymlpath=${YML} --gpu=${GPU} --dataset=train --data=data/chengsq/AECT-GAN/model_dic/MultiView-AECT-GAN --dataset_class=align_ct_xray_views_std --model_class=MultiView-AECT-GAN"
+LOG_DIR=${LOG_DIR:-./logs/revision}
+MODEL_DATA=data/chengsq/AECT-GAN/model_dic/MultiView-AECT-GAN
 
-# Model C: original simulated set (1,018 pairs)
+# Datasets from D14 (TODO: fill in when D14 is done)
 ROOT_C=${ROOT_C:-./data/LIDC-HDF5-256}
 LIST_C=${LIST_C:-./data/train.txt}
-# Model E: extended simulated set (2,228 pairs)
-ROOT_E=${ROOT_E:-./data/GAN-dataset-complete-clipped-shifted}
-LIST_E=${LIST_E:-./data/synthetic_train.txt}
-# Model M: 2,026 simulated + 202 real pairs
-ROOT_M=${ROOT_M:-./data/GAN-dataset-complete-clipped-shifted-real_mixed}
-LIST_M=${LIST_M:-./data/mixed_train.txt}
+ROOT_E=${ROOT_E:-./data/D14_E_TODO}
+LIST_E=${LIST_E:-${SPLITS}/synthetic_train.txt}
+ROOT_M=${ROOT_M:-./data/D14_M_TODO}
+LIST_M=${LIST_M:-${SPLITS}/mixed_train.txt}
+
+DET_FLAG=""
+[ "${DETERMINISTIC}" = "1" ] && DET_FLAG="--deterministic"
+COMMON="--ymlpath=${YML} --gpu=${GPU} --dataset=train --data=${MODEL_DATA} --dataset_class=align_ct_xray_views_std --model_class=MultiView-AECT-GAN ${DET_FLAG}"
+
+mkdir -p "${LOG_DIR}"
+
+# protocol written before any training starts
+{
+  echo "date: $(date -Iseconds)"
+  echo "git: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "final_epoch: ${FINAL_EPOCH}"
+  echo "seeds_EM: ${SEEDS_EM}"
+  echo "seeds_C: ${SEEDS_C:-none (published weight)}"
+  echo "deterministic: ${DETERMINISTIC}"
+  echo "splits:"
+  for f in "${SPLITS}"/*.txt "${LIST_C}"; do
+    echo "  $(md5sum "$f")"
+  done
+} > "${LOG_DIR}/protocol.txt"
+cat "${LOG_DIR}/protocol.txt"
+
+run() {  # run <tag> <dataroot> <datasetfile> <seed>
+  local tag=$1 root=$2 list=$3 seed=$4
+  local cmd="python -u train.py ${COMMON} --dataroot=${root} --datasetfile=${list} --tag=${tag} --seed=${seed}"
+  echo "[$(date -Iseconds)] ${tag}: ${cmd}"
+  if [ "${DRY_RUN}" = "1" ]; then return; fi
+  if [ ! -d "${root}" ]; then
+    echo "ERROR: dataroot ${root} not found (set ROOT_E / ROOT_M to the D14 datasets)" >&2
+    exit 1
+  fi
+  ${cmd} > "${LOG_DIR}/${tag}.log" 2>&1
+}
 
 for s in ${SEEDS_C}; do
-  python train.py ${COMMON} --dataroot=${ROOT_C} --datasetfile=${LIST_C} --tag=rev_C_seed${s} --seed=${s}
+  run "C_seed${s}" "${ROOT_C}" "${LIST_C}" "${s}"
 done
 for s in ${SEEDS_EM}; do
-  python train.py ${COMMON} --dataroot=${ROOT_E} --datasetfile=${LIST_E} --tag=rev_E_seed${s} --seed=${s}
-  python train.py ${COMMON} --dataroot=${ROOT_M} --datasetfile=${LIST_M} --tag=rev_M_seed${s} --seed=${s}
+  run "E_seed${s}" "${ROOT_E}" "${LIST_E}" "${s}"
+  run "M_seed${s}" "${ROOT_M}" "${LIST_M}" "${s}"
 done
+echo "Done. Test only epoch ${FINAL_EPOCH} of each run (see ${LOG_DIR}/protocol.txt)."

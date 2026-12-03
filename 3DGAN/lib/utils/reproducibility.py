@@ -8,6 +8,8 @@
 # DataLoader workers, and we write a metadata file next to the checkpoints.
 # ------------------------------------------------------------------------------
 
+import glob
+import hashlib
 import json
 import os
 import platform
@@ -88,13 +90,47 @@ def _to_jsonable(obj):
     return getattr(obj, "__name__", repr(obj))
 
 
-def write_run_metadata(out_dir, opt, extra=None, filename="run_metadata.json"):
-    """Save the merged config, seed, git commit and library versions of a run."""
+def md5_file(path, chunk=1 << 20):
+    """MD5 of a file, or None if it does not exist."""
+    if not path or not os.path.isfile(path):
+        return None
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(chunk), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _read_text(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except Exception:
+        return None
+
+
+def write_run_metadata(out_dir, opt, extra=None, filename="run.json"):
+    """Write run.json: seed, commit, command, YAML, split MD5s (Asana M01.5).
+
+    Checkpoint MD5s are added at the end of training by
+    `finalize_run_metadata`.
+    """
     os.makedirs(out_dir, exist_ok=True)
     repo_dir = os.path.dirname(os.path.abspath(__file__))
+    ymlpath = opt.get("ymlpath")
+    splits = {}
+    for key in ("datasetfile", "valid_datasetfile"):
+        path = opt.get(key)
+        if path:
+            splits[key] = {
+                "path": path,
+                "md5": md5_file(path),
+                "n_lines": len([l for l in (_read_text(path) or "").splitlines() if l.strip()]),
+            }
     meta = {
         "time": time.strftime("%Y-%m-%d %H:%M:%S %z"),
-        "command": " ".join(sys.argv),
+        "command": " ".join([sys.executable] + sys.argv),
+        "cwd": os.getcwd(),
         "git_commit": _git(["rev-parse", "HEAD"], repo_dir),
         "git_branch": _git(["rev-parse", "--abbrev-ref", "HEAD"], repo_dir),
         "git_dirty": bool(_git(["status", "--porcelain"], repo_dir)),
@@ -105,11 +141,35 @@ def write_run_metadata(out_dir, opt, extra=None, filename="run_metadata.json"):
         "cudnn": torch.backends.cudnn.version() if torch.cuda.is_available() else None,
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "numpy": np.__version__,
+        "yaml_path": ymlpath,
+        "yaml_md5": md5_file(ymlpath),
+        "yaml_text": _read_text(ymlpath) if ymlpath else None,
+        "splits": splits,
         "config": _to_jsonable(dict(opt)),
+        "checkpoints": {},
+        "finished": False,
     }
     if extra:
         meta.update(_to_jsonable(extra))
     path = os.path.join(out_dir, filename)
+    with open(path, "w") as f:
+        json.dump(meta, f, indent=2, sort_keys=True)
+    return path
+
+
+def finalize_run_metadata(path, checkpoint_dir, extra=None):
+    """Add the MD5 of every saved *_net_G.pth / *_net_D.pth and mark the run done."""
+    with open(path) as f:
+        meta = json.load(f)
+    ckpts = {}
+    for p in sorted(glob.glob(os.path.join(checkpoint_dir, "**", "*_net_*.pth"), recursive=True)):
+        ckpts[os.path.relpath(p, checkpoint_dir)] = md5_file(p)
+    meta["checkpoint_dir"] = checkpoint_dir
+    meta["checkpoints"] = ckpts
+    meta["finished"] = True
+    meta["end_time"] = time.strftime("%Y-%m-%d %H:%M:%S %z")
+    if extra:
+        meta.update(_to_jsonable(extra))
     with open(path, "w") as f:
         json.dump(meta, f, indent=2, sort_keys=True)
     return path
