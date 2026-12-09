@@ -16,7 +16,9 @@ __C = EasyDict()
 cfg = __C
 
 # Model Path
-__C.MODEL_SAVE_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'save_models'))
+# AECT_SAVE_DIR lets an HPC job write checkpoints to scratch instead of the repo
+__C.MODEL_SAVE_PATH = os.path.abspath(os.environ.get(
+    'AECT_SAVE_DIR', os.path.join(os.path.dirname(__file__), '..', '..', 'save_models')))
 __C.CT_MIN_MAX = [0, 5800]
 __C.XRAY1_MIN_MAX = [0, 1200]
 __C.XRAY2_MIN_MAX = [0, 1700]

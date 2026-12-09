@@ -18,6 +18,7 @@ GPU=${GPU:-0}
 YML=${YML:-./experiment/multiview2500/d2_multiview2500.yml}
 MODEL_DATA=data/chengsq/AECT-GAN/model_dic/MultiView-AECT-GAN
 TMP=$(mktemp -d)
+export CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG:-:4096:8}
 
 head -n "${N_CASES}" "${LIST}" > "${TMP}/subset.txt"
 # 1 epoch, saving it, otherwise the same YAML

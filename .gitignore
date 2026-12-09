@@ -31,3 +31,9 @@ FRONTEND/node_modules/
 comparison_plots/
 .DS_Store
 *.npz
+
+# HPC (revision)
+3DGAN/.torch_cache/
+3DGAN/.venv/
+3DGAN/logs/
+3DGAN/save_models_smoke/

@@ -17,6 +17,7 @@
 # Usage:
 #   ROOT_E=./data/<E from D14> ROOT_M=./data/<M from D14> GPU=0 bash run_revision_train.sh
 #   DRY_RUN=1 bash run_revision_train.sh        # only print the commands
+#   ONLY=M_seed2 bash run_revision_train.sh     # one run (used by hpc/train_array.slurm)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -26,6 +27,9 @@ SEEDS_C=${SEEDS_C:-""}
 FINAL_EPOCH=${FINAL_EPOCH:-90}           # M01.3: fixed a priori (confirm 90 vs 100)
 DETERMINISTIC=${DETERMINISTIC:-1}       # cudnn.deterministic + deterministic torch ops
 DRY_RUN=${DRY_RUN:-0}
+ONLY=${ONLY:-}                          # run a single tag, e.g. ONLY=E_seed1
+# cuBLAS needs this before CUDA starts for deterministic matmuls
+export CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG:-:4096:8}
 SPLITS=${SPLITS:-./data/splits_rev1}
 YML=${YML:-./experiment/multiview2500/d2_multiview2500.yml}
 LOG_DIR=${LOG_DIR:-./logs/revision}
@@ -57,11 +61,12 @@ mkdir -p "${LOG_DIR}"
   for f in "${SPLITS}"/*.txt "${LIST_C}"; do
     echo "  $(md5sum "$f")"
   done
-} > "${LOG_DIR}/protocol.txt"
-cat "${LOG_DIR}/protocol.txt"
+} > "${LOG_DIR}/protocol_${ONLY:-all}.txt"
+cat "${LOG_DIR}/protocol_${ONLY:-all}.txt"
 
 run() {  # run <tag> <dataroot> <datasetfile> <seed>
   local tag=$1 root=$2 list=$3 seed=$4
+  if [ -n "${ONLY}" ] && [ "${ONLY}" != "${tag}" ]; then return; fi
   local cmd="python -u train.py ${COMMON} --dataroot=${root} --datasetfile=${list} --tag=${tag} --seed=${seed}"
   echo "[$(date -Iseconds)] ${tag}: ${cmd}"
   if [ "${DRY_RUN}" = "1" ]; then return; fi
@@ -79,4 +84,4 @@ for s in ${SEEDS_EM}; do
   run "E_seed${s}" "${ROOT_E}" "${LIST_E}" "${s}"
   run "M_seed${s}" "${ROOT_M}" "${LIST_M}" "${s}"
 done
-echo "Done. Test only epoch ${FINAL_EPOCH} of each run (see ${LOG_DIR}/protocol.txt)."
+echo "Done. Test only epoch ${FINAL_EPOCH} of each run (see ${LOG_DIR}/protocol_*.txt)."

@@ -90,3 +90,26 @@ python -m pytest tests -q
 
 Open item: the voxel size of the 128³ volumes (needed for HD95/ASSD in mm and
 lung volumes in mL) depends on the preprocessing in NeX2ct-GAN.
+
+## Running on an HPC (Linux x86_64, SLURM)
+
+Files in `hpc/`. All paths are relative to `3DGAN/`; the code has no Windows
+assumptions (split lists are LF via `.gitattributes`).
+
+1. Login node (has internet): `bash hpc/setup_env.sh` creates the env from
+   `environment_dgx.yml` (or `USE_VENV=1` for a pip venv from
+   `hpc/requirements_hpc.txt`) and caches the torchvision VGG16 weights used by the
+   perceptual loss in `$TORCH_HOME`. Compute nodes then need no internet. The
+   LPIPS linear weights are already in the repo.
+2. Data: copy the D14 datasets to the cluster and set `ROOT_E`/`ROOT_M` (absolute
+   paths are fine). `AECT_SAVE_DIR=/scratch/...` sends checkpoints to scratch
+   instead of `<repo>/save_models` (each run saves G and D every 10 epochs).
+3. Test run: `DATAROOT=... sbatch hpc/smoke_test.slurm` (1 epoch, 8 cases, twice;
+   should print `SAME LOSSES`).
+4. Trainings: `sbatch hpc/train_array.slurm` runs E/M × seeds 1–3 as 6 array tasks
+   (`--array=1` for only `M_seed1`). Edit partition/account/time first. Each run
+   must fit in the walltime: `--check_point` resumes weights but not the
+   optimizer/RNG state, so a resumed run is not bit-reproducible.
+
+The env pins torch 2.5.1 + CUDA 12.1 (driver ≥ 530). It will not work on ARM
+nodes (e.g. DGX Spark/GH200) without rebuilding torch for aarch64.
