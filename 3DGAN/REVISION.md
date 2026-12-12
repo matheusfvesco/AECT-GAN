@@ -117,6 +117,10 @@ assumptions (split lists are LF via `.gitattributes`).
    `summary.txt` (start/end, elapsed, exit code, peak VRAM, mean utilization,
    epochs done and mean epoch time) and `train.log.gz`. The folder is not
    git-ignored: after a run, `git add hpc_runs && git commit && git push`.
+6. Two runs per GPU: `sbatch hpc/train_pair.slurm` runs E_seedN and M_seedN in
+   parallel on one GPU (one run uses ~32 GB of an 80 GB H100), 3 array tasks.
+   Same results, separate checkpoints/logs per tag; the .h5 files are only read
+   (mode 'r'), so both runs can use the same dataset copy.
 
 The env pins torch 2.5.1 + CUDA 12.1 (driver ≥ 530). It will not work on ARM
 nodes (e.g. DGX Spark/GH200) without rebuilding torch for aarch64.

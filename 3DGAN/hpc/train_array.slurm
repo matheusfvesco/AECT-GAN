@@ -38,6 +38,7 @@ if [ -n "${VENV:-}" ]; then source "${VENV}/bin/activate"; else
   source "$(conda info --base)/etc/profile.d/conda.sh"; conda activate "${ENV_NAME:-AECT-GAN-H100}"; fi
 export TORCH_HOME=${TORCH_HOME:-$PWD/.torch_cache}
 export HF_HUB_OFFLINE=1 TORCH_HUB_OFFLINE=1
+export HDF5_USE_FILE_LOCKING=FALSE   # read-only .h5; avoids lock errors on Lustre/NFS
 
 echo "host=$(hostname) tag=${TAG} gpu=${CUDA_VISIBLE_DEVICES:-?}"
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv || true
