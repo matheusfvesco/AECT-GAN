@@ -37,3 +37,6 @@ comparison_plots/
 3DGAN/.venv/
 3DGAN/logs/
 3DGAN/save_models_smoke/
+# HPC GPU logs (hpc/gpu_monitor.sh): committed so the runs can be read from git
+!3DGAN/hpc_runs/**/*.csv
+!3DGAN/hpc_runs/**/*.txt

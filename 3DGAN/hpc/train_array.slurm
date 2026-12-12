@@ -8,6 +8,10 @@
 #   sbatch hpc/train_array.slurm                # all 6 runs
 #   sbatch --array=1 hpc/train_array.slurm      # only M_seed1
 #
+# GPU usage (nvidia-smi every 60 s), elapsed time and peak VRAM go to
+# hpc_runs/<tag>_job<id>_<task>/ (see hpc/gpu_monitor.sh). After the run:
+#   git add hpc_runs && git commit -m "HPC logs" && git push
+#
 # One run must fit in --time: resuming with --check_point reloads the weights
 # but not the optimizer/RNG state, so a resumed run is not bit-reproducible.
 #SBATCH --job-name=aect-m02
@@ -37,6 +41,8 @@ export HF_HUB_OFFLINE=1 TORCH_HUB_OFFLINE=1
 
 echo "host=$(hostname) tag=${TAG} gpu=${CUDA_VISIBLE_DEVICES:-?}"
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv || true
+source hpc/gpu_monitor.sh
+gpu_monitor_start "${TAG}" "${LOG_DIR:-./logs/revision}/${TAG}.log"
 
 # SLURM maps the allocated GPU to index 0
 ONLY=${TAG} GPU=0 bash ./run_revision_train.sh

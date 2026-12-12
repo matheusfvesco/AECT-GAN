@@ -110,6 +110,13 @@ assumptions (split lists are LF via `.gitattributes`).
    (`--array=1` for only `M_seed1`). Edit partition/account/time first. Each run
    must fit in the walltime: `--check_point` resumes weights but not the
    optimizer/RNG state, so a resumed run is not bit-reproducible.
+5. GPU log: both SLURM scripts source `hpc/gpu_monitor.sh`, which samples
+   `nvidia-smi` every 60 s (`GPU_LOG_INTERVAL`) into
+   `hpc_runs/<tag>_job<id>_<task>/`: `gpu.csv` (VRAM, utilization, power),
+   `processes.csv` (VRAM per process, to tell apart runs sharing a GPU),
+   `summary.txt` (start/end, elapsed, exit code, peak VRAM, mean utilization,
+   epochs done and mean epoch time) and `train.log.gz`. The folder is not
+   git-ignored: after a run, `git add hpc_runs && git commit && git push`.
 
 The env pins torch 2.5.1 + CUDA 12.1 (driver ≥ 530). It will not work on ARM
 nodes (e.g. DGX Spark/GH200) without rebuilding torch for aarch64.
