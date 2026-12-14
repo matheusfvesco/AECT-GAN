@@ -11,7 +11,8 @@ Decisions (Asana, Matheus, 2026-12-03):
   papers; validation was too slow to run on other epochs. No test result was
   used to choose it.
 * M01.3: option A, a fixed epoch chosen before training, the same for every
-  model and seed. No checkpoint selection, no validation split.
+  model and seed: epoch 90 of 100 (decided 2026-12-14, same as the X2CT-GAN and
+  AECT-GAN papers and the manuscript). No checkpoint selection, no validation split.
 * M01.4: Matheus rebuilt the splits so that no test patient is in Model C's
   training list. They are in `data/splits_rev1/` (the manuscript splits stay in
   `data/` for traceability). `python check_splits.py --new data/splits_rev1

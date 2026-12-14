@@ -24,7 +24,7 @@ cd "$(dirname "$0")"
 GPU=${GPU:-0}
 SEEDS_EM=${SEEDS_EM:-"1 2 3"}
 SEEDS_C=${SEEDS_C:-""}
-FINAL_EPOCH=${FINAL_EPOCH:-90}           # M01.3: fixed a priori (confirm 90 vs 100)
+FINAL_EPOCH=${FINAL_EPOCH:-90}           # M01.3: fixed a priori, epoch 90 (Millie, 2026-12-14)
 DETERMINISTIC=${DETERMINISTIC:-1}       # cudnn.deterministic + deterministic torch ops
 DRY_RUN=${DRY_RUN:-0}
 ONLY=${ONLY:-}                          # run a single tag, e.g. ONLY=E_seed1
