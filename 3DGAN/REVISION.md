@@ -88,6 +88,47 @@ python stats_revision.py --model E=res/E_seed0.tsv,res/E_seed1.tsv,res/E_seed2.t
 python -m pytest tests -q
 ```
 
+## D10 / M03 / D02: statistics, seed robustness and temporal subset
+
+`stats_revision.py` (D10, M03):
+
+* unit = test patient; seeds of a model are averaged per case first;
+* paired Wilcoxon only when both models were evaluated on exactly the same
+  cases, otherwise Mann-Whitney U (column `test`, `same_cases`); this answers
+  Reviewer 2 5c (no paired tests on different groups);
+* `summary.tsv`: n, median, Q1/Q3, IQR and bootstrap 95% CI of the median;
+* `pairwise.tsv`: Hodges-Lehmann difference A-B with bootstrap 95% CI,
+  rank-biserial r, `better` (only when the CI excludes 0, using the metric's
+  direction), raw p, Holm and Bonferroni p, and `n_comparisons`;
+* M03: `seed_spread.tsv` (range of run medians, between-seed SD inside a case vs
+  between-case SD), `seed_pairs.tsv` and `seed_robustness.tsv` (every seed of A
+  against every seed of B: how many pairings favour each model);
+* `--plots`: one PNG per metric, one line per case, seed range as error bars;
+* `--cases file` restricts everything to a case list (D02);
+* `protocol.txt` records inputs with MD5, subset, metrics and the correction.
+
+`temporal_subset.py` (D02, D02.01): takes the D01 interval table and a
+pre-registered rule (`--max_days`, optional `--exclude_col` such as treatment
+between exams) and writes the case list with the rule, date and input MD5s in
+its header, plus a per-case report. It reads no metric. If the file already
+exists with another rule it stops (`--force` only with the authors' agreement).
+The threshold is a clinical decision (Matheus); fewer than 5 cases → per-case
+report only.
+
+`split_summary.py` (R04 Fig. 1, Reviewer 2 minor 1/4): cases and patients per
+split and collection, from the split lists. Manuscript counts explained:
+C = 916 train + 102 synthetic test = 1,018; E/M = 2,006 + 222 = 2,228; real pairs
+= 182 + 20 = 202. Collections are only guessed from the id prefix unless the D00
+manifest is passed with `--manifest`.
+
+```bash
+python temporal_subset.py --intervals d01.tsv --test_list data/splits_rev1/real_test.txt \
+    --max_days <rule> --out data/splits_rev1/real_test_temporal.txt
+python stats_revision.py --model C=... --model E=... --model M=... \
+    --cases data/splits_rev1/real_test_temporal.txt --out_dir res/stats_temporal
+python split_summary.py --out revision_results/split_summary.tsv
+```
+
 Open item: the voxel size of the 128³ volumes (needed for HD95/ASSD in mm and
 lung volumes in mL) depends on the preprocessing in NeX2ct-GAN.
 
