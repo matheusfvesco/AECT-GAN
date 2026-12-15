@@ -18,6 +18,7 @@
 #   ROOT_E=./data/<E from D14> ROOT_M=./data/<M from D14> GPU=0 bash run_revision_train.sh
 #   DRY_RUN=1 bash run_revision_train.sh        # only print the commands
 #   ONLY=M_seed2 bash run_revision_train.sh     # one run (used by hpc/train_array.slurm)
+#   SEEDS_EM=7 ONLY=M_seed7 CHECK_POINT=auto bash run_revision_train.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,6 +29,7 @@ FINAL_EPOCH=${FINAL_EPOCH:-90}           # M01.3: fixed a priori, epoch 90 (Mill
 DETERMINISTIC=${DETERMINISTIC:-1}       # cudnn.deterministic + deterministic torch ops
 DRY_RUN=${DRY_RUN:-0}
 ONLY=${ONLY:-}                          # run a single tag, e.g. ONLY=E_seed1
+CHECK_POINT=${CHECK_POINT:-}            # auto, or an explicit epoch
 # cuBLAS needs this before CUDA starts for deterministic matmuls
 export CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG:-:4096:8}
 SPLITS=${SPLITS:-./data/splits_rev1}
@@ -68,13 +70,18 @@ run() {  # run <tag> <dataroot> <datasetfile> <seed>
   local tag=$1 root=$2 list=$3 seed=$4
   if [ -n "${ONLY}" ] && [ "${ONLY}" != "${tag}" ]; then return; fi
   local cmd="python -u train.py ${COMMON} --dataroot=${root} --datasetfile=${list} --tag=${tag} --seed=${seed}"
+  if [ -n "${CHECK_POINT}" ]; then cmd+=" --check_point=${CHECK_POINT}"; fi
   echo "[$(date -Iseconds)] ${tag}: ${cmd}"
   if [ "${DRY_RUN}" = "1" ]; then return; fi
   if [ ! -d "${root}" ]; then
     echo "ERROR: dataroot ${root} not found (set ROOT_E / ROOT_M to the D14 datasets)" >&2
     exit 1
   fi
-  ${cmd} > "${LOG_DIR}/${tag}.log" 2>&1
+  if [ -n "${CHECK_POINT}" ]; then
+    ${cmd} >> "${LOG_DIR}/${tag}.log" 2>&1
+  else
+    ${cmd} > "${LOG_DIR}/${tag}.log" 2>&1
+  fi
 }
 
 for s in ${SEEDS_C}; do

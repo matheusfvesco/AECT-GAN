@@ -12,6 +12,7 @@ import copy
 import torch
 import time
 import os
+from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
@@ -88,7 +89,7 @@ def parse_args():
         type=str,
         default=None,
         dest="check_point",
-        help="which epoch to load? ",
+        help="checkpoint epoch to load, or 'auto' for the newest complete pair",
     )
     parse.add_argument(
         "--load_path",
@@ -123,6 +124,8 @@ def parse_args():
         help="also request deterministic cuDNN/torch kernels (slower)",
     )
     args = parse.parse_args()
+    if args.check_point == "auto" and (args.latest or args.load_path is not None):
+        parse.error("--check_point=auto uses this run's checkpoints; omit --latest and --load_path")
     return args
 
 
@@ -141,7 +144,7 @@ if __name__ == "__main__":
             exit(0)
 
     # check point
-    if args.check_point is None:
+    if args.check_point in (None, "auto"):
         args.epoch_count = 1
     else:
         args.epoch_count = int(args.check_point) + 1
@@ -218,9 +221,28 @@ if __name__ == "__main__":
     print("Model --{}-- will be Used".format(gan_model.name))
 
     gan_model.init_process(opt)
+    if opt.check_point == "auto":
+        checkpoint_dir = Path(gan_model.save_dir)
+        epochs = [
+            int(path.name)
+            for path in checkpoint_dir.iterdir()
+            if path.is_dir() and path.name.isascii() and path.name.isdecimal()
+            and all((path / f"{path.name}_net_{name}.pth").is_file()
+                    for name in gan_model.model_names)
+        ]
+        opt.check_point = str(max(epochs)) if epochs else None
+        print(f"{opt.tag}: auto checkpoint = {opt.check_point}")
     # gan_model.netD.load_state_dict(torch.load('/root/autodl-nas/CTGan_AFFfuse/restult/CTGan_AFFfuse_2/d2_multiview2500/checkpoint/80/80_net_D.pth'))
     # gan_model.netG.load_state_dict(torch.load('/root/autodl-nas/CTGan_AFFfuse/restult/CTGan_AFFfuse_2/d2_multiview2500/checkpoint/80/80_net_G.pth'))
     total_steps, epoch_count = gan_model.setup(opt)
+    if opt.check_point is not None or opt.load_path is not None:
+        if epoch_count >= opt.niter + opt.niter_decay:
+            print(f"{opt.tag}: final epoch already saved ({epoch_count})")
+            raise SystemExit(0)
+        if opt.lr_policy == "lambda":
+            gan_model.update_learning_rate(epoch_count)
+        print(f"{opt.tag}: resuming at epoch {epoch_count + 1}")
+        epoch_count += 1
     # config, seed, git commit and library versions of this run
     metadata_path = write_run_metadata(
         gan_model.save_root,
