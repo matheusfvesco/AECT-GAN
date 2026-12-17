@@ -1,0 +1,62 @@
+# Training AECT-GAN on the NVIDIA DGX Spark
+
+The old DGX/HPC environment (`environment_dgx.yml`, `hpc/requirements_hpc.txt`:
+torch 2.5.1+cu121, x86_64) cannot run on the DGX Spark: the Spark is
+**aarch64** with a **GB10** (Blackwell, sm_121) GPU and CUDA 13, and it has
+one 128 GB memory pool shared by CPU and GPU. These scripts run the same M02
+trainings (`run_revision_train.sh`) there.
+
+| file | what it does |
+|---|---|
+| `Dockerfile`, `requirements_spark.txt` | image from NGC PyTorch (`nvcr.io/nvidia/pytorch:26.10-py3`, arm64) + this repo's extra packages |
+| `setup_spark.sh` | host checks (arch, GPU, Docker, disk), builds the image (or a venv), downloads VGG16 weights, runs `check_env.py` |
+| `check_env.py` | PASS/FAIL checks: imports, torch/torchvision APIs this repo uses, VGG/LPIPS weights, GPU sm_12x, a deterministic 3D conv step, LPIPS on GPU, reading 2 real `.h5` cases |
+| `smoke_spark.sh` | `check_determinism.sh` (M01.5) on the Spark + 1-epoch timing of 1 run vs 2 runs at once |
+| `make_fake_dataset.py` | random `.h5` cases in the training format, to time the Spark before the real data arrives |
+| `train_spark.sh` | the 6 runs (E/M x seeds 1-3), `PARALLEL` at a time, resumable (`CHECK_POINT=auto`) |
+| `monitor.sh` | GPU utilization/power + memory per run into `spark_runs/` (nvidia-smi shows GPU memory as "Not Supported" on GB10) |
+| `common.sh` | shared paths/env; `spark_exec` runs a command in the container (or venv) |
+
+## Order on the Spark
+
+```bash
+git clone https://github.com/matheusfvesco/AECT-GAN && cd AECT-GAN
+git checkout millie/dgx-spark          # or the branch this was merged into
+bash 3DGAN/spark/setup_spark.sh        # ~13 GB image download the first time
+
+# before the real data: timing only
+cd 3DGAN
+python3 spark/make_fake_dataset.py /tmp/aect_fake --cases 32   # needs h5py+numpy on the host,
+#   or: source spark/common.sh && spark_exec python spark/make_fake_dataset.py /tmp/aect_fake --cases 32
+DATAROOT=/tmp/aect_fake LIST=/tmp/aect_fake/list.txt bash spark/smoke_spark.sh
+
+# with the datasets from Matheus
+export ROOT_E=/path/D14_E ROOT_M=/path/D14_M AECT_SAVE_DIR=/path/aect_save
+ROOT_M=$ROOT_M bash spark/setup_spark.sh            # re-check, now reading real cases
+DATAROOT=$ROOT_M bash spark/smoke_spark.sh          # must print SAME LOSSES
+tmux new -s aect 'bash spark/train_spark.sh 2>&1 | tee spark_logs/train_all.out'
+```
+
+Without Docker permission: `SPARK_MODE=venv` on every script (venv with
+PyTorch's cu130 aarch64 wheels). The NGC image is the safer default.
+
+## Things to know
+
+* **Same platform for every seed.** H100 + torch 2.5.1 and GB10 + NGC torch
+  are not numerically identical. Run all E/M seeds of the revision on one
+  machine/image; `run.json` records torch/CUDA versions for the methods text.
+* **Speed is unknown until the smoke test.** GB10 has far less memory
+  bandwidth and compute than an H100, so expect each run to take several times
+  longer than on the HPC. `smoke_spark.sh` gives seconds per epoch; multiply by
+  100 epochs (the YAML runs 100; only epoch 90 is tested).
+* **Memory.** One run used ~32 GB on the H100 (batch 2). Two runs (~64 GB)
+  plus DataLoader workers should fit in 128 GB; on GB10 an over-allocation
+  can freeze the machine instead of raising an out-of-memory error, so watch
+  `spark_runs/*/usage.csv` during the first epochs and use `PARALLEL=1` if
+  available memory goes under ~10 GB.
+* **torch >= 2.6.** `torch.load` now defaults to `weights_only=True`, which
+  refused the LPIPS weights in `lib/model/lpips/weights/v0.1/` (pre-1.6
+  format) at import time. `dist_model.py` and `base_model.load_networks` now
+  pass `weights_only=False` (our own files). No effect on torch 2.5.1.
+* **Disk.** ~30 GB image (unpacked) + ~4-5 GB of checkpoints per run
+  (10 saved epochs of G and D) + the datasets.

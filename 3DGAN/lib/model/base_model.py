@@ -209,7 +209,10 @@ class Base_Model(nn.Module):
         # if you are using PyTorch newer than 0.4 (e.g., built from
         # GitHub source), you can remove str() on self.device
         # save_dict = torch.load(load_path, map_location=str(self.device))
-        save_dict = torch.load(load_path)
+        # weights_only=False: torch >= 2.6 (DGX Spark / NGC images) defaults to
+        # True, which refuses checkpoints saved in the pre-1.6 format, such as
+        # older published weights. These are our own checkpoints.
+        save_dict = torch.load(load_path, weights_only=False)
         state_dict = save_dict['state_dict']
 
         # patch InstanceNorm checkpoints prior to 0.4

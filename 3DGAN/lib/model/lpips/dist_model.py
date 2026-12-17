@@ -61,7 +61,10 @@ class DistModel(BaseModel):
         if(self.model == 'net-lin'): # pretrained net + linear layer
             self.net = networks.PNetLin(pnet_rand=pnet_rand, pnet_tune=pnet_tune, pnet_type=net,
                 use_dropout=True, spatial=spatial, version=version, lpips=True)
-            kw = {}
+            # weights/v0.1/*.pth use the pre-1.6 (non-zip) format, which
+            # torch >= 2.6 refuses with its default weights_only=True. They are
+            # the LPIPS weights shipped in this repo, so load them in full.
+            kw = {'weights_only': False}
             if not use_gpu:
                 kw['map_location'] = 'cpu'
             if(model_path is None):

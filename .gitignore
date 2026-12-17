@@ -40,3 +40,9 @@ comparison_plots/
 # HPC GPU logs (hpc/gpu_monitor.sh): committed so the runs can be read from git
 !3DGAN/hpc_runs/**/*.csv
 !3DGAN/hpc_runs/**/*.txt
+# DGX Spark (3DGAN/spark/)
+3DGAN/.venv-spark/
+3DGAN/spark_logs/smoke_*/
+# Spark usage logs (spark/monitor.sh): committed like hpc_runs
+!3DGAN/spark_runs/**/*.csv
+!3DGAN/spark_runs/**/*.txt
