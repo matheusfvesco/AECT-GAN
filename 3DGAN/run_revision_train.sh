@@ -19,6 +19,8 @@
 #   DRY_RUN=1 bash run_revision_train.sh        # only print the commands
 #   ONLY=M_seed2 bash run_revision_train.sh     # one run (used by hpc/train_array.slurm)
 #   SEEDS_EM=7 ONLY=M_seed7 CHECK_POINT=auto bash run_revision_train.sh
+# If hpc-notify is installed (setup-hpc-notify.sh), each run sends one Telegram
+# message (SUCCESS/FAILED, exit code, duration). Without it, nothing changes.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -30,6 +32,7 @@ DETERMINISTIC=${DETERMINISTIC:-1}       # cudnn.deterministic + deterministic to
 DRY_RUN=${DRY_RUN:-0}
 ONLY=${ONLY:-}                          # run a single tag, e.g. ONLY=E_seed1
 CHECK_POINT=${CHECK_POINT:-}            # auto, or an explicit epoch
+HPC_NOTIFY=$(command -v hpc-notify 2>/dev/null || true)
 # cuBLAS needs this before CUDA starts for deterministic matmuls
 export CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG:-:4096:8}
 SPLITS=${SPLITS:-./data/splits_rev1}
@@ -77,10 +80,11 @@ run() {  # run <tag> <dataroot> <datasetfile> <seed>
     echo "ERROR: dataroot ${root} not found (set ROOT_E / ROOT_M to the D14 datasets)" >&2
     exit 1
   fi
-  if [ -n "${CHECK_POINT}" ]; then
-    ${cmd} >> "${LOG_DIR}/${tag}.log" 2>&1
+  if [ -z "${CHECK_POINT}" ]; then : > "${LOG_DIR}/${tag}.log"; fi
+  if [ -n "${HPC_NOTIFY}" ]; then
+    "${HPC_NOTIFY}" "${tag}" ${cmd} >> "${LOG_DIR}/${tag}.log" 2>&1
   else
-    ${cmd} > "${LOG_DIR}/${tag}.log" 2>&1
+    ${cmd} >> "${LOG_DIR}/${tag}.log" 2>&1
   fi
 }
 

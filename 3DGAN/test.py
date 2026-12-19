@@ -139,8 +139,7 @@ def evaluate(args):
             split_gpu = str(args.gpuid).split(",")
             args.gpu_ids = [int(i) for i in split_gpu]
         else:
-            print("There is no gpu!")
-            exit(0)
+            raise RuntimeError("CUDA was requested but no GPU is available")
 
     # check point
     if args.check_point is None:
@@ -296,11 +295,9 @@ def evaluate(args):
         ###SSIM_3D
         # ssim_3d = ssim3d_loss(torch.from_numpy(real_CT_transpose).unsqueeze(0), torch.from_numpy(generate_CT_transpose).unsqueeze(0)).numpy()
         print(cosinesimilarity, name)
-        if cosinesimilarity is np.nan or cosinesimilarity > 1:
-            print(
-                os.path.splitext(os.path.basename(gan_model.get_image_paths()[0][0]))[0]
-            )
-            continue
+        if not np.isfinite(cosinesimilarity).all() or (np.abs(cosinesimilarity) > 1 + 1e-12).any():
+            raise ValueError(f"Invalid cosine similarity for {name}: {cosinesimilarity}")
+        cosinesimilarity = np.clip(cosinesimilarity, -1, 1)
 
         metrics_list = [
             ("MAE0", mae0),
@@ -384,7 +381,7 @@ def evaluate(args):
                 if xray2 is not None:
                     hf.create_dataset("xray2", data=xray2, compression="gzip")
         except Exception as e:
-            print("Failed to save h5 for {}: {}".format(name, e))
+            raise RuntimeError(f"Failed to save HDF5 for {name}") from e
 
         del visuals, img_path
 
@@ -458,7 +455,7 @@ def evaluate(args):
         print("Saved sample results to {}".format(sample_results_path))
 
     except Exception as e:
-        print("Failed to write metrics files: {}".format(e))
+        raise RuntimeError(f"Failed to write metrics in {out_dir}") from e
 
     return avg_dict
 

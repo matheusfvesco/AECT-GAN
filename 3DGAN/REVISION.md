@@ -77,7 +77,9 @@ difference (%).
 ## Running
 
 ```bash
-# 1. test.py as before (writes outputs/results/.../<case>.h5 with fake and gt)
+# 1. From 3DGAN/: preview the evaluation matrix, then run with D14 dataset paths.
+DRY_RUN=1 bash run_revision_test.sh
+ROOT_E=/path/to/synthetic ROOT_M=/path/to/mixed ROOT_R=/path/to/real bash run_revision_test.sh
 # 2. per-case table
 python eval_revision.py --pred_dir outputs/results/<model>/<data>/<tag> \
     --model M --seed 0 --out revision_results/M_seed0.tsv --spacing <mm> <mm> <mm> --lpips --gpu
@@ -88,6 +90,13 @@ python stats_revision.py --model E=res/E_seed0.tsv,res/E_seed1.tsv,res/E_seed2.t
 # tests (no GPU, no data needed)
 python -m pytest tests -q
 ```
+
+Use `ONLY=E_seed1_real` for one evaluation and `EXTRA=1` for the two
+additional cross-dataset directions. Set `C_CKPT` if the published checkpoint
+is stored outside the default location. Before evaluating, confirm the actual
+checkpoints were trained on the intended lists; a clean current split does not
+validate checkpoints trained before a split change. Move any existing output
+directory for the tag before rerunning it, so predictions cannot be mixed.
 
 ## D10 / M03 / D02: statistics, seed robustness and temporal subset
 
