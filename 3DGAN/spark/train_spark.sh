@@ -25,6 +25,8 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 cd "${GAN_DIR}"
+# dataset paths written by spark/prepare_datasets.sh (explicit ROOT_E/ROOT_M win)
+if [ -f spark/datasets.env ] && [ -z "${ROOT_E:-}${ROOT_M:-}" ]; then source spark/datasets.env; fi
 
 SEEDS_EM=${SEEDS_EM:-"1 2 3"}
 if [ -z "${TAGS:-}" ]; then

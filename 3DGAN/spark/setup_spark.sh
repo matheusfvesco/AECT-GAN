@@ -11,7 +11,7 @@
 # Everything it prints goes to spark_logs/setup_<date>.log too.
 set -uo pipefail
 source "$(dirname "$0")/common.sh"
-MIN_FREE_GB=${MIN_FREE_GB:-150}
+MIN_FREE_GB=${MIN_FREE_GB:-300}
 LOG=${GAN_DIR}/spark_logs/setup_$(date +%Y%m%d_%H%M%S).log
 mkdir -p "$(dirname "${LOG}")"
 exec > >(tee -a "${LOG}") 2>&1
@@ -35,7 +35,7 @@ for d in "${GAN_DIR}" "${AECT_SAVE_DIR%/*}" ${ROOT_E:-} ${ROOT_M:-}; do
   [ -d "$d" ] || continue
   free_gb=$(df -BG --output=avail "$d" | tail -1 | tr -dc 0-9)
   if [ "${free_gb}" -lt "${MIN_FREE_GB}" ]; then
-    warn "only ${free_gb} GB free on $(df --output=target "$d" | tail -1) ($d); plan: ~30 GB image + ~30 GB checkpoints (6 runs) + datasets"
+    warn "only ${free_gb} GB free on $(df --output=target "$d" | tail -1) ($d); plan: ~30 GB image + ~215 GB datasets (unpacked) + ~5 GB checkpoints per run"
   else
     ok "${free_gb} GB free on $(df --output=target "$d" | tail -1) ($d)"
   fi

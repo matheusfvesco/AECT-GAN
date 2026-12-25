@@ -13,6 +13,7 @@ trainings (`run_revision_train.sh`) there.
 | `check_env.py` | PASS/FAIL checks: imports, torch/torchvision APIs this repo uses, VGG/LPIPS weights, GPU sm_12x, a deterministic 3D conv step, LPIPS on GPU, reading 2 real `.h5` cases |
 | `smoke_spark.sh` | `check_determinism.sh` (M01.5) on the Spark + 1-epoch timing of 1 run vs 2 runs at once |
 | `make_fake_dataset.py` | random `.h5` cases in the training format, to time the Spark before the real data arrives |
+| `prepare_datasets.sh` | unpacks Matheus' 3 `.tar` (E, M, R), checks every case of `splits_rev1` is there, writes `spark/datasets.env` |
 | `train_spark.sh` | the 6 runs (E/M x seeds 1-3), `PARALLEL` at a time, resumable (`CHECK_POINT=auto`) |
 | `monitor.sh` | GPU utilization/power + memory per run into `spark_runs/` (nvidia-smi shows GPU memory as "Not Supported" on GB10) |
 | `common.sh` | shared paths/env; `spark_exec` runs a command in the container (or venv) |
@@ -30,8 +31,9 @@ python3 spark/make_fake_dataset.py /tmp/aect_fake --cases 32   # needs h5py+nump
 #   or: source spark/common.sh && spark_exec python spark/make_fake_dataset.py /tmp/aect_fake --cases 32
 DATAROOT=/tmp/aect_fake LIST=/tmp/aect_fake/list.txt bash spark/smoke_spark.sh
 
-# with the datasets from Matheus
-export ROOT_E=/path/D14_E ROOT_M=/path/D14_M AECT_SAVE_DIR=/path/aect_save
+# with the datasets from Matheus (3 .tar, ~213 GB; see the script for streaming them over ssh)
+DATA_DIR=/path/aect_data bash spark/prepare_datasets.sh /path/*.tar
+source spark/datasets.env; export AECT_SAVE_DIR=/path/aect_save
 ROOT_M=$ROOT_M bash spark/setup_spark.sh            # re-check, now reading real cases
 DATAROOT=$ROOT_M bash spark/smoke_spark.sh          # must print SAME LOSSES
 tmux new -s aect 'bash spark/train_spark.sh 2>&1 | tee spark_logs/train_all.out'
@@ -58,5 +60,9 @@ PyTorch's cu130 aarch64 wheels). The NGC image is the safer default.
   refused the LPIPS weights in `lib/model/lpips/weights/v0.1/` (pre-1.6
   format) at import time. `dist_model.py` and `base_model.load_networks` now
   pass `weights_only=False` (our own files). No effect on torch 2.5.1.
-* **Disk.** ~30 GB image (unpacked) + ~4-5 GB of checkpoints per run
-  (10 saved epochs of G and D) + the datasets.
+* **Disk.** ~30 GB image (unpacked) + ~215 GB of datasets unpacked (another
+  ~213 GB while the .tar files are kept) + ~4-5 GB of checkpoints per run
+  (10 saved epochs of G and D).
+* **Data.** The 23/12 datasets are 256^3 CT / 256^2 X-rays (float32); the
+  loader resizes to 128 and clips CT to [0, 2500] after the resize, as before.
+* **Seeds.** Matheus trains 5 seeds per model: `SEEDS_EM="1 2 3 4 5"`.

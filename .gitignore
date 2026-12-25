@@ -46,3 +46,4 @@ comparison_plots/
 # Spark usage logs (spark/monitor.sh): committed like hpc_runs
 !3DGAN/spark_runs/**/*.csv
 !3DGAN/spark_runs/**/*.txt
+3DGAN/spark/datasets.env
