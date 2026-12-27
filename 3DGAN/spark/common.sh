@@ -19,6 +19,12 @@ GAN_DIR=$(cd "${SPARK_DIR}/.." && pwd)          # .../AECT-GAN/3DGAN
 REPO_DIR=$(cd "${GAN_DIR}/.." && pwd)           # .../AECT-GAN
 
 SPARK_MODE=${SPARK_MODE:-conda}
+# the lab cluster has Miniforge in /opt/miniforge3 but does not put conda on PATH
+if [ "${SPARK_MODE}" = "conda" ] && ! command -v conda >/dev/null 2>&1; then
+  for c in /opt/miniforge3 "${HOME}/miniforge3" "${HOME}/miniconda3"; do
+    [ -f "$c/etc/profile.d/conda.sh" ] && { source "$c/etc/profile.d/conda.sh"; break; }
+  done
+fi
 CONDA_ENV=${CONDA_ENV:-aect-gan}
 IMAGE=${IMAGE:-aect-gan:spark}
 VENV=${VENV:-${GAN_DIR}/.venv-spark}
