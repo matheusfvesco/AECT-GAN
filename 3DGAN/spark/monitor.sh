@@ -56,7 +56,7 @@ spark_monitor_start() {
 spark_monitor_stop() {
   local rc=${1:-$?}
   [ -n "${SPARK_MON_PID:-}" ] || return 0
-  kill "${SPARK_MON_PID}" 2>/dev/null; wait "${SPARK_MON_PID}" 2>/dev/null
+  kill "${SPARK_MON_PID}" 2>/dev/null || true; wait "${SPARK_MON_PID}" 2>/dev/null || true
   SPARK_MON_PID=
   local end; end=$(date +%s)
   {
@@ -66,7 +66,7 @@ spark_monitor_stop() {
     awk -F, 'NR>1 && $5!="" {if ($5>m) m=$5; if ($2 ~ /^[0-9.]+$/) {u+=$2; n++}} END {printf "peak_mem_used_gib: %.1f (whole machine)\nmean_gpu_util_pct: %.0f\n", m, (n? u/n : 0)}' "${SPARK_RUN_DIR}/usage.csv"
     awk -F, 'NR>1 {if ($3>m[$2]) m[$2]=$3} END {for (p in m) printf "peak_rss_gib_pid_%s: %.2f\n", p, m[p]}' "${SPARK_RUN_DIR}/procs.csv"
     if [ -n "${SPARK_TRAIN_LOG}" ] && [ -f "${SPARK_TRAIN_LOG}" ]; then
-      grep -c "End of epoch" "${SPARK_TRAIN_LOG}" | sed 's/^/epochs_logged: /'
+      grep -c "End of epoch" "${SPARK_TRAIN_LOG}" | sed 's/^/epochs_logged: /' || true
       grep -oE "Time Taken: [0-9.]+" "${SPARK_TRAIN_LOG}" | awk '{s+=$3; n++} END {if (n) printf "mean_epoch_min: %.1f\n", s/n/60}'
       gzip -c "${SPARK_TRAIN_LOG}" > "${SPARK_RUN_DIR}/train.log.gz"
     fi

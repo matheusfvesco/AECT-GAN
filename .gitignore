@@ -47,3 +47,4 @@ comparison_plots/
 !3DGAN/spark_runs/**/*.csv
 !3DGAN/spark_runs/**/*.txt
 3DGAN/spark/datasets.env
+!3DGAN/spark/requirements_spark.txt
