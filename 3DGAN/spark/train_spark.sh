@@ -4,6 +4,14 @@
 # simple queue, PARALLEL at a time on the single GB10 GPU, each one with
 # run_revision_train.sh (same commands, seeds, protocol and FINAL_EPOCH=90).
 #
+# Lab cluster (two Sparks, guide sections 15.4 and 18): run ONE training per
+# node (PARALLEL=1, ~32 GB each, under the 60 GB "tell the group" line) and
+# split the runs between spark1 and spark2 with SPLIT. Both nodes see the same
+# ~/work and ~/my_projects, so checkpoints and logs land in the same folders.
+# A run lasts days: reserve the nodes with the group first (guide 15.10).
+#   dgx1, in tmux:  SEEDS_EM="1 2 3 4 5" SPLIT=1/2 bash spark/train_spark.sh
+#   dgx2, in tmux:  SEEDS_EM="1 2 3 4 5" SPLIT=2/2 bash spark/train_spark.sh
+#
 # Start it inside tmux/screen (or with nohup) so it survives the SSH session:
 #   export ROOT_E=/data/D14_E ROOT_M=/data/D14_M          # datasets from Matheus
 #   export AECT_SAVE_DIR=/data/aect_save                   # checkpoints (~5 GB per run)
@@ -33,7 +41,13 @@ if [ -z "${TAGS:-}" ]; then
   TAGS=""
   for s in ${SEEDS_EM}; do TAGS+="E_seed${s} M_seed${s} "; done
 fi
-PARALLEL=${PARALLEL:-2}
+# SPLIT=k/n keeps every n-th run starting at the k-th (one share per node)
+if [ -n "${SPLIT:-}" ]; then
+  k=${SPLIT%/*}; n=${SPLIT#*/}; i=0; mine=""
+  for t in ${TAGS}; do [ $(( i % n )) -eq $(( k - 1 )) ] && mine+="$t "; i=$((i + 1)); done
+  TAGS=${mine}
+fi
+PARALLEL=${PARALLEL:-1}
 export CHECK_POINT=${CHECK_POINT-auto}
 export FINAL_EPOCH=${FINAL_EPOCH:-90}
 export DETERMINISTIC=${DETERMINISTIC:-1}
@@ -51,7 +65,7 @@ if [ "${DRY_RUN:-0}" != "1" ]; then
   case "${ROOT_E:-}${ROOT_M:-}" in *TODO*) echo "ERROR: ROOT_E/ROOT_M still point to the TODO placeholders" >&2; exit 1;; esac
 fi
 
-echo "Spark queue: ${TAGS}(PARALLEL=${PARALLEL}, CHECK_POINT=${CHECK_POINT:-none}, FINAL_EPOCH=${FINAL_EPOCH})"
+echo "Spark queue on $(hostname): ${TAGS}(PARALLEL=${PARALLEL}, CHECK_POINT=${CHECK_POINT:-none}, FINAL_EPOCH=${FINAL_EPOCH})"
 echo "git $(git rev-parse --short HEAD) | ROOT_E=${ROOT_E:-} | ROOT_M=${ROOT_M:-} | AECT_SAVE_DIR=${AECT_SAVE_DIR}"
 
 run_one() {  # run_one <tag>: one training, with its own usage log

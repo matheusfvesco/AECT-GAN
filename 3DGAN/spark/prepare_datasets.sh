@@ -7,19 +7,20 @@
 #   GAN-dataset-complete-clipped-shifted-real_mixed.tar  real where available -> model M (ROOT_M)
 #   GAN-dataset-complete-clipped-shifted-real.tar        real X-rays only (test set R, ROOT_R)
 #
-#   DATA_DIR=/data/aect bash spark/prepare_datasets.sh /path/to/*.tar
+#   bash spark/prepare_datasets.sh ~/work/*.tar   # DATA_DIR defaults to ~/work/aect-gan/data
 #   DELETE_TAR=1 ...      # remove each .tar after it is unpacked (saves ~213 GB)
 #   bash spark/prepare_datasets.sh               # no args: only re-check DATA_DIR
 #
-# Faster, no .tar copy on the Spark: stream each archive from the PC instead
-# (Windows cmd.exe, not PowerShell, which breaks binary pipes):
-#   ssh millie_mizuki@<spark> "mkdir -p /data/aect/E && tar -xf - -C /data/aect/E" < GAN-dataset-complete-clipped-shifted.tar
+# Better on the lab cluster (no second copy, stays under the 500 GB "tell the
+# admin" line of guide 18.3): stream each archive from the PC to dgx2, where
+# ~/work lives (Windows cmd.exe, not PowerShell, which breaks binary pipes):
+#   ssh dgx2 "mkdir -p ~/work/aect-gan/data/E && tar -xf - -C ~/work/aect-gan/data/E" < GAN-dataset-complete-clipped-shifted.tar
 # (same for M with -real_mixed.tar and R with -real.tar), then run this script
 # with no arguments to check them.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 cd "${GAN_DIR}"
-DATA_DIR=${DATA_DIR:?set DATA_DIR to the folder for the datasets (~215 GB free needed)}
+DATA_DIR=${DATA_DIR:-${BIG_DIR}/data}   # ~215 GB
 SPLITS=${SPLITS:-./data/splits_rev1}
 mkdir -p "${DATA_DIR}"
 

@@ -34,7 +34,7 @@ _spark_sample() {
 
 spark_monitor_start() {
   local name=${1:-run}
-  SPARK_RUN_DIR="${SPARK_RUNS_DIR}/${name}_$(date +%Y%m%d_%H%M%S)"
+  SPARK_RUN_DIR="${SPARK_RUNS_DIR}/${name}_$(hostname -s)_$(date +%Y%m%d_%H%M%S)"
   SPARK_TRAIN_LOG=${2:-}
   SPARK_START=$(date +%s)
   mkdir -p "${SPARK_RUN_DIR}"

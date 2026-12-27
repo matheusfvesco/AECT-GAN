@@ -8,39 +8,51 @@ trainings (`run_revision_train.sh`) there.
 
 | file | what it does |
 |---|---|
-| `Dockerfile`, `requirements_spark.txt` | image from NGC PyTorch (`nvcr.io/nvidia/pytorch:26.10-py3`, arm64) + this repo's extra packages |
-| `setup_spark.sh` | host checks (arch, GPU, Docker, disk), builds the image (or a venv), downloads VGG16 weights, runs `check_env.py` |
+| `requirements_spark.txt` | packages besides torch (conda/venv and Docker) |
+| `Dockerfile` | NGC PyTorch image (`nvcr.io/nvidia/pytorch:26.10-py3`, arm64), only where Docker is allowed (not on the lab cluster) |
+| `setup_spark.sh` | host checks (arch, GPU, who is using the node, disk), creates the conda env (or venv / image), downloads VGG16 weights, runs `check_env.py` |
 | `check_env.py` | PASS/FAIL checks: imports, torch/torchvision APIs this repo uses, VGG/LPIPS weights, GPU sm_12x, a deterministic 3D conv step, LPIPS on GPU, reading 2 real `.h5` cases |
 | `smoke_spark.sh` | `check_determinism.sh` (M01.5) on the Spark + 1-epoch timing of 1 run vs 2 runs at once |
 | `make_fake_dataset.py` | random `.h5` cases in the training format, to time the Spark before the real data arrives |
 | `prepare_datasets.sh` | unpacks Matheus' 3 `.tar` (E, M, R), checks every case of `splits_rev1` is there, writes `spark/datasets.env` |
-| `train_spark.sh` | the 6 runs (E/M x seeds 1-3), `PARALLEL` at a time, resumable (`CHECK_POINT=auto`) |
+| `train_spark.sh` | the E/M x seed runs, `SPLIT` between nodes, `PARALLEL` per node (default 1), resumable (`CHECK_POINT=auto`) |
 | `monitor.sh` | GPU utilization/power + memory per run into `spark_runs/` (nvidia-smi shows GPU memory as "Not Supported" on GB10) |
 | `common.sh` | shared paths/env; `spark_exec` runs a command in the container (or venv) |
 
-## Order on the Spark
+## Order on the lab cluster (spark1 = dgx1, spark2 = dgx2)
+
+The cluster guide (Guia completo do cluster DGX Spark) sets the rules used
+here: no Docker and no sudo, own conda envs (create them on dgx1), code in
+`~/my_projects`, big files in `~/work` (on spark2's SSD, seen from both
+nodes), long jobs in `tmux`, tell the group before using >60 GB or a node for
+>24 h, keep disks under 80 %, and tell the admin before writing >500 GB.
 
 ```bash
+# on dgx1
+mkdir -p ~/my_projects && cd ~/my_projects
 git clone https://github.com/matheusfvesco/AECT-GAN && cd AECT-GAN
 git checkout millie/dgx-spark          # or the branch this was merged into
-bash 3DGAN/spark/setup_spark.sh        # ~13 GB image download the first time
+bash 3DGAN/spark/setup_spark.sh        # conda env "aect-gan" + torch 2.14.1+cu130, VGG weights, checks
 
-# before the real data: timing only
+# datasets (~213 GB), streamed from the PC straight into ~/work (Windows cmd.exe):
+#   ssh dgx2 "mkdir -p ~/work/aect-gan/data/E && tar -xf - -C ~/work/aect-gan/data/E" < GAN-dataset-complete-clipped-shifted.tar
+#   ssh dgx2 "mkdir -p ~/work/aect-gan/data/M && tar -xf - -C ~/work/aect-gan/data/M" < GAN-dataset-complete-clipped-shifted-real_mixed.tar
+#   ssh dgx2 "mkdir -p ~/work/aect-gan/data/R && tar -xf - -C ~/work/aect-gan/data/R" < GAN-dataset-complete-clipped-shifted-real.tar
 cd 3DGAN
-python3 spark/make_fake_dataset.py /tmp/aect_fake --cases 32   # needs h5py+numpy on the host,
-#   or: source spark/common.sh && spark_exec python spark/make_fake_dataset.py /tmp/aect_fake --cases 32
-DATAROOT=/tmp/aect_fake LIST=/tmp/aect_fake/list.txt bash spark/smoke_spark.sh
+bash spark/prepare_datasets.sh                       # checks every case of splits_rev1, writes spark/datasets.env
+source spark/datasets.env
+DATAROOT=$ROOT_M bash spark/smoke_spark.sh           # must print SAME LOSSES; gives time per epoch
 
-# with the datasets from Matheus (3 .tar, ~213 GB; see the script for streaming them over ssh)
-DATA_DIR=/path/aect_data bash spark/prepare_datasets.sh /path/*.tar
-source spark/datasets.env; export AECT_SAVE_DIR=/path/aect_save
-ROOT_M=$ROOT_M bash spark/setup_spark.sh            # re-check, now reading real cases
-DATAROOT=$ROOT_M bash spark/smoke_spark.sh          # must print SAME LOSSES
-tmux new -s aect 'bash spark/train_spark.sh 2>&1 | tee spark_logs/train_all.out'
+# trainings, after reserving the nodes with the group (guide 15.10)
+tmux new -s aect   # dgx1:
+SEEDS_EM="1 2 3 4 5" SPLIT=1/2 bash spark/train_spark.sh 2>&1 | tee spark_logs/train_dgx1.out
+tmux new -s aect   # dgx2:
+SEEDS_EM="1 2 3 4 5" SPLIT=2/2 bash spark/train_spark.sh 2>&1 | tee spark_logs/train_dgx2.out
 ```
 
-Without Docker permission: `SPARK_MODE=venv` on every script (venv with
-PyTorch's cu130 aarch64 wheels). The NGC image is the safer default.
+Before the real data, `make_fake_dataset.py` writes random cases for a
+timing-only smoke test. On a Spark where Docker is allowed, `SPARK_MODE=docker`
+uses the NGC image instead of conda.
 
 ## Things to know
 
@@ -51,11 +63,10 @@ PyTorch's cu130 aarch64 wheels). The NGC image is the safer default.
   bandwidth and compute than an H100, so expect each run to take several times
   longer than on the HPC. `smoke_spark.sh` gives seconds per epoch; multiply by
   100 epochs (the YAML runs 100; only epoch 90 is tested).
-* **Memory.** One run used ~32 GB on the H100 (batch 2). Two runs (~64 GB)
-  plus DataLoader workers should fit in 128 GB; on GB10 an over-allocation
-  can freeze the machine instead of raising an out-of-memory error, so watch
-  `spark_runs/*/usage.csv` during the first epochs and use `PARALLEL=1` if
-  available memory goes under ~10 GB.
+* **Memory.** One run used ~32 GB on the H100 (batch 2). The 128 GB are
+  shared with the other users of the node, and when it runs out the system
+  kills processes (maybe a colleague's), so one run per node is the default.
+  Check `free -h` before starting and watch `spark_runs/*/usage.csv`.
 * **torch >= 2.6.** `torch.load` now defaults to `weights_only=True`, which
   refused the LPIPS weights in `lib/model/lpips/weights/v0.1/` (pre-1.6
   format) at import time. `dist_model.py` and `base_model.load_networks` now

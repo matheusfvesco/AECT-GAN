@@ -1,25 +1,34 @@
 #!/usr/bin/env bash
 # Shared settings for the DGX Spark scripts. Sourced, not run.
 #
-# Two ways to run (pick with SPARK_MODE):
-#   docker (default)  NGC PyTorch container built from spark/Dockerfile
-#   venv              python venv with the PyTorch cu130 aarch64 wheels
-#                     (fallback when Docker is not allowed for our user)
+# Three ways to run (pick with SPARK_MODE):
+#   conda (default)   conda env with PyTorch's cu130 aarch64 wheels. This is
+#                     what the lab cluster allows (cluster guide, sections 9
+#                     and 16: own conda envs, no Docker, no sudo).
+#   venv              same wheels in a python venv
+#   docker            NGC PyTorch container from spark/Dockerfile, for a Spark
+#                     where Docker is allowed. Every path is mounted at the
+#                     same absolute path inside the container.
 #
-# Every path is mounted at the same absolute path inside the container, so
-# logs, run.json and checkpoints show the same paths as on the host.
+# Lab cluster layout (guide, section 7): code in ~/my_projects (spark1 SSD),
+# large files (datasets, checkpoints, caches) in ~/work (spark2 SSD); both
+# folders are visible from spark1 and spark2.
 
 SPARK_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 GAN_DIR=$(cd "${SPARK_DIR}/.." && pwd)          # .../AECT-GAN/3DGAN
 REPO_DIR=$(cd "${GAN_DIR}/.." && pwd)           # .../AECT-GAN
 
-SPARK_MODE=${SPARK_MODE:-docker}
+SPARK_MODE=${SPARK_MODE:-conda}
+CONDA_ENV=${CONDA_ENV:-aect-gan}
 IMAGE=${IMAGE:-aect-gan:spark}
 VENV=${VENV:-${GAN_DIR}/.venv-spark}
+# big files go to ~/work when it exists (lab cluster), else next to the repo
+if [ -d "${HOME}/work" ]; then BIG_DIR=${BIG_DIR:-${HOME}/work/aect-gan}; else BIG_DIR=${BIG_DIR:-${GAN_DIR}}; fi
 # VGG16/LPIPS weights, downloaded once by setup_spark.sh (jobs then run offline)
-export TORCH_HOME=${TORCH_HOME:-${GAN_DIR}/.torch_cache}
+export TORCH_HOME=${TORCH_HOME:-${BIG_DIR}/.torch_cache}
 # checkpoints (lib/config/config.py reads AECT_SAVE_DIR)
-export AECT_SAVE_DIR=${AECT_SAVE_DIR:-${GAN_DIR}/save_models}
+export AECT_SAVE_DIR=${AECT_SAVE_DIR:-${BIG_DIR}/save_models}
+export PIP_CACHE_DIR=${PIP_CACHE_DIR:-${BIG_DIR}/.cache/pip}
 # GPU memory is the same LPDDR5x as CPU memory on GB10: expandable segments
 # reduce fragmentation when two runs share the 128 GB.
 export PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
@@ -44,6 +53,10 @@ spark_mounts() {
 # spark_exec <command...>: run a command in the training environment, from 3DGAN/
 spark_exec() {
   mkdir -p "${TORCH_HOME}" "${AECT_SAVE_DIR}"
+  if [ "${SPARK_MODE}" = "conda" ]; then
+    ( cd "${GAN_DIR}" && eval "$(conda shell.bash hook)" && conda activate "${CONDA_ENV}" && "$@" )
+    return
+  fi
   if [ "${SPARK_MODE}" = "venv" ]; then
     ( cd "${GAN_DIR}" && source "${VENV}/bin/activate" && "$@" )
     return
