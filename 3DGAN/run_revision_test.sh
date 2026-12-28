@@ -27,6 +27,7 @@
 #   ROOT_E=./data/<E from D14> ROOT_M=./data/<M from D14> ROOT_R=./data/<R from D14> GPU=0 bash run_revision_test.sh
 #   DRY_RUN=1 bash run_revision_test.sh            # only print the commands
 #   ONLY=M_seed2_real bash run_revision_test.sh    # one run (also for a slurm array)
+# Re-running skips complete outputs. Move partial outputs aside before retrying.
 # If hpc-notify is installed (setup-hpc-notify.sh), each run sends one Telegram
 # message (SUCCESS/FAILED, exit code, duration). Without it, nothing changes.
 set -euo pipefail
@@ -117,7 +118,15 @@ run() {  # run <out_tag> <ckpt_dir> <dataroot> <testlist> <seed>
     exit 1
   fi
   if [ -e "${OUT}/${tag}" ]; then
-    echo "ERROR: ${OUT}/${tag} already exists; move it before rerunning ${tag}" >&2
+    local count=0 prediction
+    for prediction in "${OUT}/${tag}"/*.h5; do
+      if [ -s "${prediction}" ]; then count=$((count + 1)); fi
+    done
+    if [ -s "${OUT}/${tag}/sample_results.tsv" ] && [ "${count}" -eq "$(awk 'END { print NR }' "${list}")" ]; then
+      echo "SKIP: ${OUT}/${tag} already has results for ${count} cases"
+      return 0
+    fi
+    echo "ERROR: incomplete output in ${OUT}/${tag}; move it aside before retrying" >&2
     exit 1
   fi
   if [ -n "${HPC_NOTIFY}" ]; then
