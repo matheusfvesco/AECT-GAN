@@ -51,7 +51,7 @@ def main():
           "| CUDA build", torch.version.cuda, "| cuDNN", torch.backends.cudnn.version())
 
     for mod in ["numpy", "scipy", "h5py", "IPython", "skimage", "cv2", "easydict", "yaml",
-                "dominate", "tensorboardX", "torchmetrics", "matplotlib", "tqdm"]:
+                "dominate", "tensorboardX", "torchmetrics", "matplotlib", "tqdm", "pandas"]:
         check(f"import {mod}", lambda m=mod: getattr(importlib.import_module(m), "__version__", "ok"))
 
     # APIs this repo uses that changed in recent torch/torchvision releases

@@ -77,3 +77,25 @@ uses the NGC image instead of conda.
 * **Data.** The 23/12 datasets are 256^3 CT / 256^2 X-rays (float32); the
   loader resizes to 128 and clips CT to [0, 2500] after the resize, as before.
 * **Seeds.** Matheus trains 5 seeds per model: `SEEDS_EM="1 2 3 4 5"`.
+
+## Evaluation only (M02, epoch 90)
+
+Training ran on the HPC; the Spark can run test.py + metrics + stats.
+It only needs the test cases (~21 GB) and the epoch-90 generators.
+
+1. Send only the test cases from the PC (cmd.exe, in the folder with the .tar files):
+
+       python send_test_subset.py GAN-dataset-complete-clipped-shifted.tar ..\data\splits_rev1\synthetic_test.txt | ssh dgx2 "mkdir -p ~/work/aect-gan/data/E && tar -xf - -C ~/work/aect-gan/data/E"
+       python send_test_subset.py GAN-dataset-complete-clipped-shifted-real_mixed.tar ..\data\splits_rev1\mixed_test.txt | ssh dgx2 "mkdir -p ~/work/aect-gan/data/M && tar -xf - -C ~/work/aect-gan/data/M"
+       python send_test_subset.py GAN-dataset-complete-clipped-shifted-real.tar ..\data\splits_rev1\real_test.txt | ssh dgx2 "mkdir -p ~/work/aect-gan/data/R && tar -xf - -C ~/work/aect-gan/data/R"
+
+   then on the Spark: `TEST_ONLY=1 bash spark/prepare_datasets.sh`.
+2. Put the HPC checkpoints (only `90/90_net_G.pth` is needed) under
+   `~/work/aect-gan/ckpt_revision/multiView_CTGAN/data/chengsq/AECT-GAN/model_dic/MultiView-AECT-GAN/<E_seedN|M_seedN>/checkpoint/90/`.
+   The published C weight goes in any folder `X/90/90_net_G.pth`; pass `C_CKPT=X`.
+3. In tmux: `SPACING="D H W" C_CKPT=... bash spark/eval_spark.sh`
+   (`SPLIT=1/2` on dgx1 and `SPLIT=2/2` on dgx2 to share the work; `STEP=test|metrics|stats`; `DRY_RUN=1`).
+   `FLOW_TEST=1` runs without SPACING (1 mm) only to try the pipeline, e.g. with the old checkpoints.
+
+Outputs: predictions in `~/work/aect-gan/outputs`, per-case tables and stats in
+`~/work/aect-gan/revision_results`, with `eval_protocol.txt` (git, torch, spacing, seeds).

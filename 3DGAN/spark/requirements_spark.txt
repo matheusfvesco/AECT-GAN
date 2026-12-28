@@ -8,7 +8,9 @@ ipython==8.38.0
 matplotlib==3.10.8
 numpy==2.2.6
 opencv-python-headless==4.13.0.90
+pandas==2.2.3          # eval_revision.py / stats_revision.py
 pillow==12.0.0
+pytest==8.3.4          # python -m pytest tests (REVISION.md)
 pyyaml==6.0.3
 scikit-image==0.25.2
 scipy==1.15.3

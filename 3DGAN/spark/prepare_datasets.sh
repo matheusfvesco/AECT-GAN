@@ -63,10 +63,13 @@ check() {  # check <label> <root> <list>...
 }
 
 bad=0
+# TEST_ONLY=1: only the test lists must be present (send_test_subset.py, evaluation)
+if [ "${TEST_ONLY:-0}" = "1" ]; then TR_E=""; TR_M=""; TR_R=""; else
+  TR_E="${SPLITS}/synthetic_train.txt"; TR_M="${SPLITS}/mixed_train.txt"; TR_R="${SPLITS}/real_train.txt"; fi
 ROOT_E=$(root_of "${DATA_DIR}/E" || true); ROOT_M=$(root_of "${DATA_DIR}/M" || true); ROOT_R=$(root_of "${DATA_DIR}/R" || true)
-[ -n "${ROOT_E}" ] && check E "${ROOT_E}" "${SPLITS}/synthetic_train.txt" "${SPLITS}/synthetic_test.txt" || echo "== E: no dataset in ${DATA_DIR}/E"
-[ -n "${ROOT_M}" ] && check M "${ROOT_M}" "${SPLITS}/mixed_train.txt" "${SPLITS}/mixed_test.txt" || echo "== M: no dataset in ${DATA_DIR}/M"
-[ -n "${ROOT_R}" ] && check R "${ROOT_R}" "${SPLITS}/real_train.txt" "${SPLITS}/real_test.txt" || echo "== R: no dataset in ${DATA_DIR}/R"
+[ -n "${ROOT_E}" ] && check E "${ROOT_E}" ${TR_E} "${SPLITS}/synthetic_test.txt" || echo "== E: no dataset in ${DATA_DIR}/E"
+[ -n "${ROOT_M}" ] && check M "${ROOT_M}" ${TR_M} "${SPLITS}/mixed_test.txt" || echo "== M: no dataset in ${DATA_DIR}/M"
+[ -n "${ROOT_R}" ] && check R "${ROOT_R}" ${TR_R} "${SPLITS}/real_test.txt" || echo "== R: no dataset in ${DATA_DIR}/R"
 
 cat > "${SPARK_DIR}/datasets.env" <<ENV
 # written by spark/prepare_datasets.sh on $(date -Iseconds); source it before train_spark.sh
@@ -75,5 +78,5 @@ export ROOT_M=${ROOT_M}
 export ROOT_R=${ROOT_R}
 ENV
 echo "Wrote spark/datasets.env:"; cat "${SPARK_DIR}/datasets.env"
-[ -z "${ROOT_M}" ] || spark_exec python spark/check_env.py --dataroot "${ROOT_M}" --list "${SPLITS}/mixed_train.txt" | grep -E "dataset|checks" || true
+[ -z "${ROOT_M}" ] || spark_exec python spark/check_env.py --dataroot "${ROOT_M}" --list "${SPLITS}/mixed_test.txt" | grep -E "dataset|checks" || true
 exit ${bad}
