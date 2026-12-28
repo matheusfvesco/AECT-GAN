@@ -12,9 +12,12 @@
 #   * C_CKPT: folder with 90/90_net_G.pth of the published AECT-GAN weight
 #     (optional; without it the C rows are skipped)
 #   * SPACING: voxel size in mm (D H W) of the 128^3 volumes, for HD95/ASSD/
-#     volumes. Ask Matheus (preprocessing). No default on purpose.
+#     volumes. Matheus (28/12): ~2.4 mm per axis after 1 mm resampling, crop and
+#     resize; it varies a little per patient and axis, so HD95/ASSD/volumes in mm
+#     are approximate (same factor for every model; Dice and % errors unaffected).
+#     No default on purpose.
 #
-#   SEEDS_EM="1 2 3 4 5" SPACING="2.5 2.5 2.5" bash spark/eval_spark.sh        # everything
+#   SEEDS_EM="1 2 3 4 5" SPACING="2.4 2.4 2.4" bash spark/eval_spark.sh        # everything
 #   SPLIT=1/2 ... on dgx1 and SPLIT=2/2 ... on dgx2 to share the test.py runs
 #   STEP=test | metrics | stats   to run one stage only
 #   DRY_RUN=1                     print the plan
@@ -40,11 +43,14 @@ if [ -z "${SPACING:-}" ]; then
   else echo "ERROR: set SPACING=\"D H W\" (mm per voxel of the 128^3 volumes; ask Matheus)" >&2; exit 1; fi
 fi
 
+[ "${DRY_RUN:-0}" = "1" ] || {
 # predictions are big (gt + fake per case): keep them in ~/work, not in ~ (guide 18.3)
 if [ ! -e outputs ] && [ "${BIG_DIR}" != "${GAN_DIR}" ]; then
   mkdir -p "${BIG_DIR}/outputs" && ln -s "${BIG_DIR}/outputs" outputs
 fi
-mkdir -p "${RES}" spark_logs
+mkdir -p "${RES}"
+}
+mkdir -p spark_logs
 
 # evaluation matrix, same tags as run_revision_test.sh
 TAGS=""
@@ -70,7 +76,7 @@ model_of() { echo "${1%%_*}"; }
 
 if [ "${STEP}" = all ] || [ "${STEP}" = test ]; then
   for t in ${TAGS}; do
-    if [ -d "${OUT}/${t}" ] && ls "${OUT}/${t}"/*.h5 >/dev/null 2>&1; then echo "skip test ${t} (already in ${OUT}/${t})"; continue; fi
+    # run_revision_test.sh skips complete outputs and stops on partial ones (57fdcec)
     echo "[$(date -Iseconds)] test.py ${t}"
     [ "${DRY_RUN:-0}" = "1" ] && { ONLY=$t DRY_RUN=1 SEEDS_EM="${SEEDS_EM}" EXTRA=${EXTRA} AECT_SAVE_DIR=${CKPT_ROOT} spark_exec bash ./run_revision_test.sh | tail -2; continue; }
     ONLY=$t SEEDS_EM="${SEEDS_EM}" EXTRA=${EXTRA} AECT_SAVE_DIR=${CKPT_ROOT} SPARK_JOB_NAME=test-$t \
@@ -106,6 +112,7 @@ if [ "${STEP}" = all ] || [ "${STEP}" = stats ]; then
     spark_exec python -u stats_revision.py "${args[@]}" --out_dir "${RES}/stats_${set}" --plots \
       > "spark_logs/stats_${set}.out" 2>&1 || { echo "FAILED stats ${set}: see spark_logs/stats_${set}.out"; exit 1; }
   done
+  [ "${DRY_RUN:-0}" = "1" ] && exit 0
   {
     echo "date: $(date -Iseconds)"; echo "git: $(git rev-parse HEAD)"; echo "host: $(hostname)"
     echo "final_epoch: ${FINAL_EPOCH}"; echo "seeds_EM: ${SEEDS_EM}"; echo "spacing_mm: ${SPACING}"
