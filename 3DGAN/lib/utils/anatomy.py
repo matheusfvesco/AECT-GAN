@@ -56,8 +56,12 @@ def body_mask(hu, threshold=BODY_HU):
 def lung_mask(hu, body=None, threshold=LUNG_HU, min_fraction=0.1):
     """Air inside the body below `threshold`; keeps the (up to) two lungs.
 
-    Components touching the volume border are discarded (outside air that the
-    body mask did not close). Components smaller than `min_fraction` of the
+    Components touching the in-plane border (first/last row or column of an
+    axial slice) are discarded: that is outside air the body mask did not
+    close. The first and last axial slices are NOT treated as border: the
+    128^3 crops often cut the lungs/trachea at the top (or bottom) of the field
+    of view, and dropping those components removed the whole true lung in 16 of
+    20 real test cases (pilot run, 28/12). Components smaller than `min_fraction` of the
     largest one (e.g. bowel gas) are dropped. The trachea and main bronchi stay
     attached to the lungs; this is the same for every model.
     """
@@ -70,7 +74,7 @@ def lung_mask(hu, body=None, threshold=LUNG_HU, min_fraction=0.1):
         return np.zeros_like(m, dtype=bool)
     border = np.unique(
         np.concatenate(
-            [lab[0].ravel(), lab[-1].ravel(), lab[:, 0].ravel(), lab[:, -1].ravel(), lab[:, :, 0].ravel(), lab[:, :, -1].ravel()]
+            [lab[:, 0].ravel(), lab[:, -1].ravel(), lab[:, :, 0].ravel(), lab[:, :, -1].ravel()]
         )
     )
     for b in border:

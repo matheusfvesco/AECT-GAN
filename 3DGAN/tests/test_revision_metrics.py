@@ -52,6 +52,22 @@ def test_lungs_found_and_outside_air_excluded():
     assert (lungs & true_lung).sum() / true_lung.sum() > 0.9
 
 
+def test_lungs_kept_when_cut_by_first_axial_slice():
+    """Lungs + trachea reaching the top slice (crop of the field of view) must
+    be kept; before the 28/12 fix they were dropped as 'border' air."""
+    v = phantom()
+    hu = an.to_hu(v)
+    hu[: hu.shape[0] // 4] = an.to_hu(v)[hu.shape[0] // 4]  # body and lungs reach slice 0
+    hu[:, 30:34, 30:34][: hu.shape[0] // 2] = -1000.0  # trachea from slice 0 into the chest
+    body = an.body_mask(hu)
+    lungs = an.lung_mask(hu, body)
+    assert lungs[0].any()
+    true_lung = (hu < -800) & (hu > -900)
+    assert (lungs & true_lung).sum() / true_lung.sum() > 0.9
+    a = an.anatomy_metrics(hu + an.HU_OFFSET, hu + an.HU_OFFSET)
+    assert a["lung_Dice"] == pytest.approx(1.0)
+
+
 def test_shift_lowers_dice_and_raises_hd95():
     ref = phantom()
     a1 = an.anatomy_metrics(ref, phantom(lung_shift=2))
