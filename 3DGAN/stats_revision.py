@@ -379,8 +379,10 @@ def make_plots(models, per_case, metrics, out_dir):
             lo = df.groupby("case_id")[m].min().reindex(wide.index)
             hi = df.groupby("case_id")[m].max().reindex(wide.index)
             v = wide[n]
+            # the seed mean can fall ~1e-16 outside [min, max] by rounding
+            yerr = [(v - lo).clip(lower=0), (hi - v).clip(lower=0)]
             ax.errorbar(
-                np.full(len(v), i), v, yerr=[v - lo, hi - v], fmt="o", ms=3.5, color="0.15", ecolor="0.45", elinewidth=0.8, zorder=2
+                np.full(len(v), i), v, yerr=yerr, fmt="o", ms=3.5, color="0.15", ecolor="0.45", elinewidth=0.8, zorder=2
             )
             ax.hlines(v.median(), i - 0.25, i + 0.25, color="C3", lw=2, zorder=3)
         ax.set_xticks(range(len(names)))
