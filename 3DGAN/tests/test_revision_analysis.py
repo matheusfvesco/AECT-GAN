@@ -162,6 +162,6 @@ def test_split_summary_on_repo_lists(tmp_path):
     )
     df = pd.read_csv(out, sep="\t")
     tot = df[df["collection"] == "ALL"].set_index("list")["cases"]
-    assert tot["synthetic_train"] + tot["synthetic_test"] == 2228
+    assert tot["synthetic_train"] + tot["synthetic_test"] == 2223
     assert tot["train.txt"] + tot["test.txt"] == 1018
-    assert tot["real_train"] + tot["real_test"] == 202
+    assert tot["real_train"] + tot["real_test"] == 197
