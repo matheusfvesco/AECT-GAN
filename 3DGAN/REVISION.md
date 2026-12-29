@@ -82,7 +82,7 @@ DRY_RUN=1 bash run_revision_test.sh
 ROOT_E=/path/to/synthetic ROOT_M=/path/to/mixed ROOT_R=/path/to/real bash run_revision_test.sh
 # 2. per-case table
 python eval_revision.py --pred_dir outputs/results/<model>/<data>/<tag> \
-    --model M --seed 0 --out revision_results/M_seed0.tsv --spacing <mm> <mm> <mm> --lpips --gpu
+    --model M --seed 0 --out revision_results/M_seed0.tsv --spacing 2.4 2.4 2.4 --lpips --gpu
 # 3. statistics: seeds averaged per case, median/IQR, paired Wilcoxon,
 #    rank-biserial r, Bonferroni with the number of comparisons written out
 python stats_revision.py --model E=res/E_seed0.tsv,res/E_seed1.tsv,res/E_seed2.tsv \
@@ -139,8 +139,9 @@ python stats_revision.py --model C=... --model E=... --model M=... \
 python split_summary.py --out revision_results/split_summary.tsv
 ```
 
-Open item: the voxel size of the 128³ volumes (needed for HD95/ASSD in mm and
-lung volumes in mL) depends on the preprocessing in NeX2ct-GAN.
+Resolved (2026-12-28): the voxel size of the 128³ volumes is 2.4 mm isotropic
+(measured outside this repository, from the NeX2ct-GAN preprocessing). Use
+`eval_revision.py --spacing 2.4 2.4 2.4` for HD95/ASSD in mm and volumes in mL.
 
 ## Running on an HPC (Linux x86_64, SLURM)
 
