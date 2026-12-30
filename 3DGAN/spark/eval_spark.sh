@@ -18,6 +18,9 @@
 #     No default on purpose.
 #
 #   SEEDS_EM="1 2 3 4 5" SPACING="2.4 2.4 2.4" bash spark/eval_spark.sh        # everything
+#   C_FORK_CKPT=dir      also C retrained on the original data (Cfork_*)
+#   ROOT_ORIG=dir SPACING_ORIG="D H W"   also C/Cfork on the original AECT-GAN data,
+#                        split data/test.txt (sanity check of the scale; not paired with E/M)
 #   SPLIT=1/2 ... on dgx1 and SPLIT=2/2 ... on dgx2 to share the test.py runs
 #   STEP=test | metrics | stats   to run one stage only
 #   DRY_RUN=1                     print the plan
@@ -63,6 +66,18 @@ if [ -n "${C_CKPT:-}" ] && [ -s "${C_CKPT}/${FINAL_EPOCH}/${FINAL_EPOCH}_net_G.p
 else
   echo "WARN: C_CKPT not set or without ${FINAL_EPOCH}/${FINAL_EPOCH}_net_G.pth: C rows skipped"
 fi
+# C retrained on the original data (Matheus' "Fork" weight), same test sets as C
+if [ -n "${C_FORK_CKPT:-}" ] && [ -s "${C_FORK_CKPT}/${FINAL_EPOCH}/${FINAL_EPOCH}_net_G.pth" ]; then
+  TAGS+="Cfork_real Cfork_syn Cfork_mix "
+fi
+# sanity check of C on its own data: original preprocessing + data/test.txt (102 cases)
+if [ -n "${ROOT_ORIG:-}" ]; then
+  [ -n "${SPACING_ORIG:-}" ] || { echo "ERROR: ROOT_ORIG needs SPACING_ORIG (mm per voxel of the ORIGINAL 128^3 volumes)" >&2; exit 1; }
+  echo "${TAGS}" | grep -q "C_real" && TAGS+="C_orig "
+  echo "${TAGS}" | grep -q "Cfork_real" && TAGS+="Cfork_orig "
+  export ROOT_ORIG
+fi
+export C_FORK_CKPT=${C_FORK_CKPT:-}
 if [ -n "${SPLIT:-}" ]; then
   k=${SPLIT%/*}; n=${SPLIT#*/}; i=0; mine=""
   for t in ${TAGS}; do [ $(( i % n )) -eq $(( k - 1 )) ] && mine+="$t "; i=$((i + 1)); done
@@ -90,21 +105,22 @@ if [ "${STEP}" = all ] || [ "${STEP}" = metrics ]; then
     [ -s "${RES}/${t}.tsv" ] && { echo "skip metrics ${t}"; continue; }
     echo "[$(date -Iseconds)] eval_revision ${t}"
     [ "${DRY_RUN:-0}" = "1" ] && continue
+    sp=${SPACING}; case $t in *_orig) sp=${SPACING_ORIG};; esac
     spark_exec python -u eval_revision.py --pred_dir "${OUT}/${t}" --model "$(model_of "$t")" --seed "$(seed_of "$t")" \
-      --out "${RES}/${t}.tsv" --spacing ${SPACING} --lpips --gpu > "spark_logs/metrics_${t}.out" 2>&1 \
+      --out "${RES}/${t}.tsv" --spacing ${sp} --lpips --gpu > "spark_logs/metrics_${t}.out" 2>&1 \
       || { echo "FAILED metrics ${t}: see spark_logs/metrics_${t}.out"; exit 1; }
   done
 fi
 
 if [ "${STEP}" = all ] || [ "${STEP}" = stats ]; then
   # one comparison per test set; models with all their seed tables present
-  files() { local m=$1 set=$2 out="" s; if [ "$m" = C ]; then out="${RES}/C_${set}.tsv"
+  files() { local m=$1 set=$2 out="" s; if [ "${m#C}" != "$m" ]; then out="${RES}/${m}_${set}.tsv"
     else for s in ${SEEDS_EM}; do out+="${RES}/${m}_seed${s}_${set}.tsv,"; done; out=${out%,}; fi
     for f in ${out//,/ }; do [ -s "$f" ] || return 1; done; echo "$out"; }
-  for set in real syn mix; do
+  for set in real syn mix orig; do
     args=()
-    case $set in real) models="E M C";; syn) models="E C";; mix) models="M C";; esac
-    [ "${EXTRA}" = "1" ] && models="E M C"
+    case $set in real) models="E M C Cfork";; syn) models="E C Cfork";; mix) models="M C Cfork";; orig) models="C Cfork";; esac
+    [ "${EXTRA}" = "1" ] && [ "$set" != orig ] && models="E M C Cfork"
     for m in $models; do f=$(files "$m" "$set") && args+=(--model "$m=$f"); done
     if [ "${#args[@]}" -lt 4 ]; then echo "stats ${set}: fewer than 2 models complete, skipped"; continue; fi
     echo "[$(date -Iseconds)] stats ${set}: ${args[*]}"
@@ -117,6 +133,7 @@ if [ "${STEP}" = all ] || [ "${STEP}" = stats ]; then
     echo "date: $(date -Iseconds)"; echo "git: $(git rev-parse HEAD)"; echo "host: $(hostname)"
     echo "final_epoch: ${FINAL_EPOCH}"; echo "seeds_EM: ${SEEDS_EM}"; echo "spacing_mm: ${SPACING}"
     echo "flow_test: ${FLOW_TEST:-0}"; echo "ckpt_root: ${CKPT_ROOT}"; echo "c_ckpt: ${C_CKPT:-none}"
+    echo "c_fork_ckpt: ${C_FORK_CKPT:-none}"; echo "root_orig: ${ROOT_ORIG:-none}"; echo "spacing_orig_mm: ${SPACING_ORIG:-none}"
     echo "lpips: vgg on GPU"; spark_exec python -c "import torch; print('torch', torch.__version__)"
   } > "${RES}/eval_protocol.txt"
   echo "Results: ${RES} (per-case .tsv, stats_*/), protocol: ${RES}/eval_protocol.txt"

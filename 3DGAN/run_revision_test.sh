@@ -54,6 +54,11 @@ ROOT_E=${ROOT_E:-./data/D14_E_TODO}                     # synthetic x-rays
 ROOT_M=${ROOT_M:-./data/D14_M_TODO}                     # mixed x-rays
 ROOT_R=${ROOT_R:-./data/D14_R_TODO}                     # real x-rays (all real_test evals)
 C_CKPT=${C_CKPT:-./save_models/${MODEL_NAME}/${MODEL_DATA}/d2_multiview2500/checkpoint}
+# Optional sanity check of C on the data it was trained for (AECT-GAN/X2CT original
+# preprocessing, original split data/test.txt, 102 LIDC cases). Not paired with E/M.
+ROOT_ORIG=${ROOT_ORIG:-}                # original AECT-GAN dataset (empty: skip)
+LIST_ORIG=${LIST_ORIG:-./data/test.txt}
+C_FORK_CKPT=${C_FORK_CKPT:-}            # C retrained by us on the original data (empty: skip)
 OUT=outputs/results/${MODEL_NAME}/${MODEL_DATA}
 
 LIST_SYN=${SPLITS}/synthetic_test.txt
@@ -81,6 +86,8 @@ mkdir -p "${LOG_DIR}"
   done
   echo "checkpoints:"
   echo "  C: ${C_CKPT}"
+  [ -n "${C_FORK_CKPT}" ] && echo "  Cfork: ${C_FORK_CKPT}"
+  [ -n "${ROOT_ORIG}" ] && echo "original data: ${ROOT_ORIG} ($(md5sum < "${LIST_ORIG}" | cut -c1-32) ${LIST_ORIG})"
   for s in ${SEEDS_C}; do
     echo "  C_seed${s}: $(ckpt "C_seed${s}")"
   done
@@ -157,6 +164,15 @@ else
   run "C_real" "${C_CKPT}" "${ROOT_R}" "${LIST_REAL}" 0
   run "C_syn"  "${C_CKPT}" "${ROOT_E}" "${LIST_SYN}" 0
   run "C_mix"  "${C_CKPT}" "${ROOT_M}" "${LIST_MIX}" 0
+fi
+if [ -n "${C_FORK_CKPT}" ]; then
+  run "Cfork_real" "${C_FORK_CKPT}" "${ROOT_R}" "${LIST_REAL}" 0
+  run "Cfork_syn"  "${C_FORK_CKPT}" "${ROOT_E}" "${LIST_SYN}" 0
+  run "Cfork_mix"  "${C_FORK_CKPT}" "${ROOT_M}" "${LIST_MIX}" 0
+fi
+if [ -n "${ROOT_ORIG}" ]; then
+  run "C_orig" "${C_CKPT}" "${ROOT_ORIG}" "${LIST_ORIG}" 0
+  [ -n "${C_FORK_CKPT}" ] && run "Cfork_orig" "${C_FORK_CKPT}" "${ROOT_ORIG}" "${LIST_ORIG}" 0
 fi
 
 if [ "${matched}" = 0 ]; then
